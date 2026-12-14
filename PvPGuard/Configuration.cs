@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Configuration;
 using Dalamud.Plugin;
 
@@ -32,7 +33,7 @@ public class Configuration : IPluginConfiguration
     public List<uint> BlockedStatusIds { get; set; } = new()
     {
         // Common PvP/PvE debuffs
-        2, 3, 4, 5, 7, 13, 20, 21, 1343,
+        2, 3, 4, 5, 7, 13, 1343,
         // CN client verified control/debuff IDs (from KeitaToolbox / DailyRoutines)
         142, 149, 604, 905, 911, 1257, 1293, 1294, 1295, 1296,
         1422, 1579, 1580, 1681, 1958, 1959, 1960, 1961, 2161, 2162,
@@ -45,19 +46,21 @@ public class Configuration : IPluginConfiguration
 
     public void Initialize(IDalamudPluginInterface pluginInterface) => this.pluginInterface = pluginInterface;
 
-    /// <summary>De-duplicate and merge the built-in block list into an existing config.</summary>
+    /// <summary>De-duplicate, merge built-ins, and drop known bad IDs (obsolete/buff).</summary>
     public void EnsureBlockedIds()
     {
         BlockedStatusIds ??= new List<uint>();
-        var builtin = new List<uint> { 2,3,4,5,7,13,20,21,1343,142,149,604,905,911,1257,1293,1294,1295,1296,
+        var builtin = new List<uint> { 2,3,4,5,7,13,1343,142,149,604,905,911,1257,1293,1294,1295,1296,
             1422,1579,1580,1681,1958,1959,1960,1961,2161,2162,2163,2164,2381,2382,2383,2384,2538,2539,2540,2541,
             2936,3629,3694,3698,3699,3700,3701,3715,3716,3717,3718,3719,3737,3909 };
+        // 20 = TP Bleed (obsolete mechanic), 21 = HP Boost (a buff, not a debuff).
+        var removed = new List<uint> { 20, 21 };
         var merged = new List<uint>();
         foreach (var id in BlockedStatusIds)
-            if (!merged.Contains(id)) merged.Add(id);
+            if (!removed.Contains(id) && !merged.Contains(id)) merged.Add(id);
         foreach (var id in builtin)
             if (!merged.Contains(id)) merged.Add(id);
-        if (merged.Count != BlockedStatusIds.Count)
+        if (!merged.SequenceEqual(BlockedStatusIds))
         {
             BlockedStatusIds = merged;
             Save();

@@ -12,7 +12,6 @@ using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -45,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     // Rewritten to mirror DailyRoutines' AutoBlockStatus (zero the whole entry, not RemainingTime).
     private unsafe delegate void StatusManagerUpdateDelegate(StatusManager* manager);
     private Hook<StatusManagerUpdateDelegate>? statusManagerHook;
+    private StatusManager* cachedLocalManager; // captured from hook, used by per-frame scrub
 
     // StatusEffectList packet: entId, packet, isReplayGroup, isFirstHalf.
     [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 8)]
@@ -173,6 +173,7 @@ public sealed class Plugin : IDalamudPlugin
             manager->Owner != null && ObjectTable.LocalPlayer != null &&
             manager->Owner->EntityId == ObjectTable.LocalPlayer.EntityId)
         {
+            cachedLocalManager = manager;
             foreach (ref var status in manager->Status)
             {
                 if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
@@ -223,11 +224,15 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.AntiStatus || !ShouldProtect()) return;
         try
         {
-            var local = ObjectTable.LocalPlayer;
-            if (local == null || local.Address == IntPtr.Zero) return;
-            var character = (Character*)local.Address;
-            var manager = character->GetStatusManager();
+            var manager = cachedLocalManager;
             if (manager == null) return;
+            // Validate the cached pointer still belongs to the local player.
+            var local = ObjectTable.LocalPlayer;
+            if (local == null || manager->Owner == null || manager->Owner->EntityId != local.EntityId)
+            {
+                cachedLocalManager = null;
+                return;
+            }
             foreach (ref var status in manager->Status)
             {
                 if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))

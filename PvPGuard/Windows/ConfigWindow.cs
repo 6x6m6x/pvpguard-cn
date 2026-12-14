@@ -9,7 +9,7 @@ public sealed class ConfigWindow : Window
 {
     private readonly Plugin plugin;
 
-    public ConfigWindow(Plugin plugin) : base("状态辅助", ImGuiWindowFlags.AlwaysAutoResize)
+    public ConfigWindow(Plugin plugin) : base("PvPGuard 设置", ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.plugin = plugin;
         Size = new Vector2(440, 0);
@@ -20,9 +20,9 @@ public sealed class ConfigWindow : Window
     {
         var cfg = plugin.Configuration;
 
-        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "状态辅助 — 战场防护");
+        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "PvPGuard — 战场防护");
         ImGui.Separator();
-        ImGui.TextWrapped("命令 /statushelper 打开本窗口，/statushelper on|off 快速开关。");
+        ImGui.TextWrapped("仅限国服卫月 (Dalamud Soil)。命令 /pvpguard 打开本窗口，/pvpguard on|off 快速开关。");
         ImGui.NewLine();
 
         var antiKb = cfg.AntiKnockback;

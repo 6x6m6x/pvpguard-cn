@@ -11,6 +11,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -69,11 +70,16 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe delegate long FallCheckDelegate(long arg1, uint flags);
     private Hook<FallCheckDelegate>? fallCheckHook;
 
+    // Ignore charm/fear forced actions: swallow the forced-move call.
+    private unsafe delegate nint ForcedActionDelegate(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6);
+    private Hook<ForcedActionDelegate>? forcedActionHook;
+
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
         "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
     private const string StatusPacketSignature = "48 8B C4 44 88 48 ?? 55 57";
     private const string NoFallSignature = "E8 ?? ?? ?? ?? 85 ?? 78 ?? 48 ?? ?? ?? ?? ?? ?? 4C ?? ?? ?? ?? ?? ?? 44";
+    private const string ForcedActionSignature = "E8 ?? ?? ?? ?? B0 ?? C7 43 ?? ?? ?? ?? ?? EB ??";
 
     private bool lastInPvp;
 
@@ -139,6 +145,16 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "No-fall-damage hook unavailable.");
         }
 
+        try
+        {
+            forcedActionHook = Interop.HookFromAddress<ForcedActionDelegate>(SigScanner.ScanText(ForcedActionSignature), ForcedActionDetour);
+            forcedActionHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Forced-action hook unavailable.");
+        }
+
         Framework.Update += OnFrameworkUpdate;
     }
 
@@ -185,6 +201,13 @@ public sealed class Plugin : IDalamudPlugin
         return fallCheckHook!.Original(arg1, flags);
     }
 
+    private nint ForcedActionDetour(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6)
+    {
+        if (Configuration.IgnoreCharmFear && ObjectTable.LocalPlayer != null)
+            return nint.Zero;
+        return forcedActionHook!.Original(gameObject, x, y, z, arg5, arg6);
+    }
+
     private bool ShouldProtect()
     {
         if (!Configuration.PvPOnly)
@@ -229,6 +252,7 @@ public sealed class Plugin : IDalamudPlugin
         statusManagerHook?.Dispose();
         statusPacketHook?.Dispose();
         fallCheckHook?.Dispose();
+        forcedActionHook?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

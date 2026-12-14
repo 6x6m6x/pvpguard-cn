@@ -12,6 +12,7 @@ using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -216,9 +217,30 @@ public sealed class Plugin : IDalamudPlugin
         return ClientState.IsPvP || lastInPvp;
     }
 
-    private void OnFrameworkUpdate(IFramework framework)
+    private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        if (!Configuration.AntiStatus || !ShouldProtect()) return;
+        try
+        {
+            var local = ObjectTable.LocalPlayer;
+            if (local == null || local.Address == IntPtr.Zero) return;
+            var character = (Character*)local.Address;
+            var manager = character->GetStatusManager();
+            if (manager == null) return;
+            foreach (ref var status in manager->Status)
+            {
+                if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
+                    status = default;
+            }
+            // Clear forced-movement direction used by charm/fear/forced-march statuses.
+            if (Configuration.IgnoreCharmFear)
+                manager->SpecialStatusTimerOrDirection = 0f;
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "Frame status scrub skipped.");
+        }
     }
 
     private void OnCommand(string command, string args)

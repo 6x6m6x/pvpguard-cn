@@ -26,7 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
-    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
 
@@ -60,8 +60,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new Dalamud.Game.Command.CommandInfo(OnCommand)
         {
-            HelpMessage = "Open PvPGuard settings (anti-knockback / anti-status).",
-            ShowInHelp = true,
+            HelpMessage = "",
+            ShowInHelp = false,
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
@@ -73,11 +73,11 @@ public sealed class Plugin : IDalamudPlugin
             knockbackAddress = SigScanner.ScanText(KnockbackSignature);
             knockbackHook = Interop.HookFromAddress<KnockbackDelegate>(knockbackAddress, KnockbackDetour);
             knockbackHook.Enable();
-            ChatGui.Print("[PvPGuard] Anti-knockback hook installed.");
+            Log.Information("Anti-knockback hook installed.");
         }
         catch (Exception ex)
         {
-            ChatGui.PrintError($"[PvPGuard] Hook failed: {ex.Message}");
+            Log.Error(ex, "Anti-knockback hook unavailable.");
         }
 
         Framework.Update += OnFrameworkUpdate;
@@ -142,14 +142,14 @@ public sealed class Plugin : IDalamudPlugin
         {
             Configuration.AntiKnockback = true;
             Configuration.Save();
-            ChatGui.Print("[PvPGuard] protections ON");
+            Log.Information("Protections ON");
             return;
         }
         if (args.Trim().Equals("off", StringComparison.OrdinalIgnoreCase))
         {
             Configuration.AntiKnockback = false;
             Configuration.Save();
-            ChatGui.Print("[PvPGuard] protections OFF");
+            Log.Information("Protections OFF");
             return;
         }
         OpenConfig();

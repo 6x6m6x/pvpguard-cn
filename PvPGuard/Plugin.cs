@@ -72,7 +72,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private bool lastInPvp;
 
-    public Plugin()
+    public unsafe Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.Initialize(PluginInterface);

@@ -66,6 +66,13 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
 
+        var ignoreCharm = cfg.IgnoreCharmFear;
+        if (ImGui.Checkbox("忽略魅惑/恐惧强制动作", ref ignoreCharm))
+        {
+            cfg.IgnoreCharmFear = ignoreCharm;
+            cfg.Save();
+        }
+
         ImGui.NewLine();
         ImGui.Separator();
         ImGui.Text("被拦截的状态 ID：");

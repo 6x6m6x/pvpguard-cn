@@ -87,6 +87,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.Initialize(PluginInterface);
+        Configuration.EnsureBlockedIds();
 
         ConfigWindow = new ConfigWindow(this);
         IndicatorWindow = new IndicatorWindow(this);

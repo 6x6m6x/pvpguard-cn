@@ -1,17 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Dalamud.Game;
 using Dalamud.Hooking;
-using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects;
-using Dalamud.Game.ClientState.Objects.SubKinds;
-using Dalamud.Game.ClientState.Statuses;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -27,7 +26,6 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
-    [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
 
     private const string CommandName = "/pvpguard";
@@ -40,13 +38,39 @@ public sealed class Plugin : IDalamudPlugin
     // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
     private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
     private Hook<KnockbackDelegate>? knockbackHook;
-    private IntPtr knockbackAddress = IntPtr.Zero;
 
-    // Signature from the original 0xPvpPlugin (verified working on CN client).
+    // Status blocking: hook StatusManager.Update + status-list packet processing.
+    // Rewritten to mirror DailyRoutines' AutoBlockStatus (zero the whole entry, not RemainingTime).
+    private unsafe delegate void StatusManagerUpdateDelegate(StatusManager* manager);
+    private Hook<StatusManagerUpdateDelegate>? statusManagerHook;
+
+    // StatusEffectList packet: entId, packet, isReplayGroup, isFirstHalf.
+    [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 8)]
+    private struct StatusEffectListEntry
+    {
+        [FieldOffset(0)] public ushort StatusID;
+        [FieldOffset(2)] public ushort StackCount;
+        [FieldOffset(4)] public float RemainingTime;
+        [FieldOffset(8)] public uint SourceID;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    private unsafe struct StatusEffectList
+    {
+        [FieldOffset(20)] private fixed byte entryData[240];
+        public unsafe Span<StatusEffectListEntry> Entries
+        {
+            get { fixed (byte* p = entryData) return new Span<StatusEffectListEntry>(p, 30); }
+        }
+    }
+    private unsafe delegate void StatusPacketDelegate(uint entityId, StatusEffectList* packet, byte isReplayGroup, byte isFirstHalf);
+    private Hook<StatusPacketDelegate>? statusPacketHook;
+
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
+    private const string StatusManagerSignature =
+        "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
+    private const string StatusPacketSignature = "48 8B C4 44 88 48 ?? 55 57";
 
     private bool lastInPvp;
-    private DateTime lastStatusCheck = DateTime.MinValue;
 
     public Plugin()
     {
@@ -70,14 +94,34 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            knockbackAddress = SigScanner.ScanText(KnockbackSignature);
-            knockbackHook = Interop.HookFromAddress<KnockbackDelegate>(knockbackAddress, KnockbackDetour);
+            knockbackHook = Interop.HookFromAddress<KnockbackDelegate>(SigScanner.ScanText(KnockbackSignature), KnockbackDetour);
             knockbackHook.Enable();
-            Log.Information("Anti-knockback hook installed.");
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Anti-knockback hook unavailable.");
+        }
+
+        // Rewritten anti-status: two-layer hook (manager + packet), zero entire entries.
+        try
+        {
+            statusManagerHook = Interop.HookFromAddress<StatusManagerUpdateDelegate>(
+                SigScanner.ScanText(StatusManagerSignature), StatusManagerUpdateDetour);
+            statusManagerHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "StatusManager hook unavailable.");
+        }
+        try
+        {
+            statusPacketHook = Interop.HookFromAddress<StatusPacketDelegate>(
+                SigScanner.ScanText(StatusPacketSignature), StatusPacketDetour);
+            statusPacketHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Status packet hook unavailable.");
         }
 
         Framework.Update += OnFrameworkUpdate;
@@ -86,8 +130,37 @@ public sealed class Plugin : IDalamudPlugin
     private byte KnockbackDetour(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6)
     {
         if (Configuration.AntiKnockback && ShouldProtect())
-            return 0; // consume knockback: stay in place
+            return 0;
         return knockbackHook!.Original(actor, angle, distance, knockTime, a5, a6);
+    }
+
+    private unsafe void StatusManagerUpdateDetour(StatusManager* manager)
+    {
+        if (Configuration.AntiStatus && ShouldProtect() && manager != null &&
+            manager->Owner != null && ObjectTable.LocalPlayer != null &&
+            manager->Owner->EntityId == ObjectTable.LocalPlayer.EntityId)
+        {
+            foreach (ref var status in manager->Status)
+            {
+                if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
+                    status = default;
+            }
+        }
+        statusManagerHook!.Original(manager);
+    }
+
+    private unsafe void StatusPacketDetour(uint entityId, StatusEffectList* packet, byte isReplayGroup, byte isFirstHalf)
+    {
+        if (Configuration.AntiStatus && ShouldProtect() && packet != null &&
+            ObjectTable.LocalPlayer != null && entityId == ObjectTable.LocalPlayer.EntityId)
+        {
+            foreach (ref var entry in packet->Entries)
+            {
+                if (entry.StatusID != 0 && Configuration.BlockedStatusIds.Contains(entry.StatusID))
+                    entry = default;
+            }
+        }
+        statusPacketHook!.Original(entityId, packet, isReplayGroup, isFirstHalf);
     }
 
     private bool ShouldProtect()
@@ -100,40 +173,6 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
-
-        if (!Configuration.AntiStatus || !ShouldProtect())
-            return;
-
-        // Throttle status cleanup to 10 Hz.
-        if (DateTime.UtcNow - lastStatusCheck < TimeSpan.FromMilliseconds(100))
-            return;
-        lastStatusCheck = DateTime.UtcNow;
-
-        var player = ObjectTable.LocalPlayer;
-        if (player == null || player.StatusList == null)
-            return;
-
-        try
-        {
-            foreach (var status in player.StatusList.ToArray())
-            {
-                if (status == null)
-                    continue;
-                if (!Configuration.BlockedStatusIds.Contains(status.StatusId))
-                    continue;
-                // Remove by writing remaining time = 0 via the status struct.
-                unsafe
-                {
-                    var ptr = (FFXIVClientStructs.FFXIV.Client.Game.Status*)status.Address;
-                    if (ptr != null)
-                        ptr->RemainingTime = 0f;
-                }
-            }
-        }
-        catch
-        {
-            // Status list can change during iteration; ignore transient failures.
-        }
     }
 
     private void OnCommand(string command, string args)
@@ -141,15 +180,15 @@ public sealed class Plugin : IDalamudPlugin
         if (args.Trim().Equals("on", StringComparison.OrdinalIgnoreCase))
         {
             Configuration.AntiKnockback = true;
+            Configuration.AntiStatus = true;
             Configuration.Save();
-            Log.Information("Protections ON");
             return;
         }
         if (args.Trim().Equals("off", StringComparison.OrdinalIgnoreCase))
         {
             Configuration.AntiKnockback = false;
+            Configuration.AntiStatus = false;
             Configuration.Save();
-            Log.Information("Protections OFF");
             return;
         }
         OpenConfig();
@@ -165,6 +204,8 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi -= OpenConfig;
         CommandManager.RemoveHandler(CommandName);
         knockbackHook?.Dispose();
+        statusManagerHook?.Dispose();
+        statusPacketHook?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

@@ -59,6 +59,13 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
 
+        var noFall = cfg.NoFallDamage;
+        if (ImGui.Checkbox("无摔落伤害", ref noFall))
+        {
+            cfg.NoFallDamage = noFall;
+            cfg.Save();
+        }
+
         ImGui.NewLine();
         ImGui.Separator();
         ImGui.Text("被拦截的状态 ID：");

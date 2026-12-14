@@ -109,7 +109,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
         lastStatusCheck = DateTime.UtcNow;
 
-        var player = ClientState.LocalPlayer;
+        var player = ObjectTable.LocalPlayer;
         if (player == null || player.StatusList == null)
             return;
 

@@ -1,0 +1,61 @@
+name: Build PvPGuard (Dalamud Soil CN)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download Dalamud Soil dev libs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "26-12-12-01"
+          $url = "https://github.com/Dalamud-DailyRoutines/Dalamud/releases/download/$tag/latest.7z"
+          Invoke-WebRequest -Uri $url -OutFile "${{ github.workspace }}/dalamud-dev.7z" -MaximumRedirection 10
+          Write-Output "downloaded: $((Get-Item '${{ github.workspace }}/dalamud-dev.7z').Length) bytes"
+          7z x "${{ github.workspace }}/dalamud-dev.7z" -o"${{ github.workspace }}/dalamud-dev" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z extract failed: $LASTEXITCODE" }
+          Write-Output "=== dev libs ==="
+          Get-ChildItem "${{ github.workspace }}/dalamud-dev" -Filter *.dll | Select-Object -ExpandProperty Name
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:DalamudLibPath = "${{ github.workspace }}/dalamud-dev/"
+          dotnet build PvPGuard/PvPGuard.csproj -c Release -p:DalamudLibPath="$env:DalamudLibPath"
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Collect artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bin = "PvPGuard/bin/Release"
+          Write-Output "=== bin tree ==="
+          Get-ChildItem -Path $bin -Recurse -File | Select-Object FullName, Length
+          $dll = Get-ChildItem -Path $bin -Recurse -Filter PvPGuard.dll | Select-Object -First 1
+          if (-not $dll) { throw "PvPGuard.dll not found" }
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Copy-Item $dll.FullName "artifacts/PvPGuard.dll"
+          Copy-Item "PvPGuard/PvPGuard.json" "artifacts/PvPGuard.json"
+          Write-Output "=== artifact ==="
+          Get-ChildItem artifacts | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PvPGuard-Soil-CN
+          path: artifacts/*
+          if-no-files-found: error

@@ -22,6 +22,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Prevent fall damage by filtering fall flags in position packets.</summary>
     public bool NoFallDamage { get; set; } = true;
 
+    /// <summary>Swallow charm/fear forced-move actions.</summary>
+    public bool IgnoreCharmFear { get; set; } = true;
+
     /// <summary>Show a small on-screen indicator when a protection is active.</summary>
     public bool ShowIndicator { get; set; } = false;
 

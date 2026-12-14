@@ -1,6 +1,6 @@
 using System.Numerics;
 using Dalamud.Interface.Windowing;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 
 namespace PvPGuard.Windows;
 
@@ -19,15 +19,11 @@ public sealed class IndicatorWindow : Window
         PositionCondition = ImGuiCond.FirstUseEver;
     }
 
-    public override bool DrawCondition()
-    {
-        var cfg = plugin.Configuration;
-        return cfg.ShowIndicator && (cfg.AntiKnockback || cfg.AntiStatus);
-    }
-
     public override void Draw()
     {
         var cfg = plugin.Configuration;
+        if (!cfg.ShowIndicator || (!cfg.AntiKnockback && !cfg.AntiStatus))
+            return;
         var text = cfg.AntiKnockback && cfg.AntiStatus ? "PvPGuard: KB+STATUS ON"
             : cfg.AntiKnockback ? "PvPGuard: KB ON"
             : cfg.AntiStatus ? "PvPGuard: STATUS ON"

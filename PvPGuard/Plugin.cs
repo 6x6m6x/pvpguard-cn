@@ -65,10 +65,15 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe delegate void StatusPacketDelegate(uint entityId, StatusEffectList* packet, byte isReplayGroup, byte isFirstHalf);
     private Hook<StatusPacketDelegate>? statusPacketHook;
 
+    // No fall damage: filter the 0x700 fall-damage flags in the position packet.
+    private unsafe delegate long FallCheckDelegate(long arg1, uint flags);
+    private Hook<FallCheckDelegate>? fallCheckHook;
+
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
         "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
     private const string StatusPacketSignature = "48 8B C4 44 88 48 ?? 55 57";
+    private const string NoFallSignature = "E8 ?? ?? ?? ?? 85 ?? 78 ?? 48 ?? ?? ?? ?? ?? ?? 4C ?? ?? ?? ?? ?? ?? 44";
 
     private bool lastInPvp;
 
@@ -124,6 +129,16 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Status packet hook unavailable.");
         }
 
+        try
+        {
+            fallCheckHook = Interop.HookFromAddress<FallCheckDelegate>(SigScanner.ScanText(NoFallSignature), FallCheckDetour);
+            fallCheckHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "No-fall-damage hook unavailable.");
+        }
+
         Framework.Update += OnFrameworkUpdate;
     }
 
@@ -161,6 +176,13 @@ public sealed class Plugin : IDalamudPlugin
             }
         }
         statusPacketHook!.Original(entityId, packet, isReplayGroup, isFirstHalf);
+    }
+
+    private long FallCheckDetour(long arg1, uint flags)
+    {
+        if (Configuration.NoFallDamage && (flags & 0x700) != 0)
+            flags = (flags & ~0x700u) | 2u;
+        return fallCheckHook!.Original(arg1, flags);
     }
 
     private bool ShouldProtect()
@@ -206,6 +228,7 @@ public sealed class Plugin : IDalamudPlugin
         knockbackHook?.Dispose();
         statusManagerHook?.Dispose();
         statusPacketHook?.Dispose();
+        fallCheckHook?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

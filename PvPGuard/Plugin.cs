@@ -43,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin
     private IntPtr knockbackAddress = IntPtr.Zero;
 
     // Signature from the original 0xPvpPlugin (verified working on CN client).
-    private const string KnockbackSignature = "48 8B C4 48 89 70 ?? 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
+    private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
 
     private bool lastInPvp;
     private DateTime lastStatusCheck = DateTime.MinValue;

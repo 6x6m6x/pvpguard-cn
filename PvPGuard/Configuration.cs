@@ -20,7 +20,7 @@ public class Configuration : IPluginConfiguration
     public bool PvPOnly { get; set; } = true;
 
     /// <summary>Prevent fall damage by filtering fall flags in position packets.</summary>
-    public bool NoFallDamage { get; set; } = true;
+    public bool NoFallDamage { get; set; } = false; // disabled: current signature hits wrong function on CN client
 
     /// <summary>Swallow charm/fear forced-move actions.</summary>
     public bool IgnoreCharmFear { get; set; } = true;
@@ -31,20 +31,38 @@ public class Configuration : IPluginConfiguration
     /// <summary>Debuff status IDs to suppress when AntiStatus is enabled.</summary>
     public List<uint> BlockedStatusIds { get; set; } = new()
     {
-        2,    // Stun
-        3,    // Sleep
-        4,    // Bind
-        5,    // Heavy
-        7,    // Silence
-        13,   // Paralysis (old)
-        20,   // Paralysis
-        21,   // Slow
-        1343, // Paralysis (PvP)
+        // Common PvP/PvE debuffs
+        2, 3, 4, 5, 7, 13, 20, 21, 1343,
+        // CN client verified control/debuff IDs (from KeitaToolbox / DailyRoutines)
+        142, 149, 604, 905, 911, 1257, 1293, 1294, 1295, 1296,
+        1422, 1579, 1580, 1681, 1958, 1959, 1960, 1961, 2161, 2162,
+        2163, 2164, 2381, 2382, 2383, 2384, 2538, 2539, 2540, 2541,
+        2936, 3629, 3694, 3698, 3699, 3700, 3701, 3715, 3716, 3717,
+        3718, 3719, 3737, 3909,
     };
 
     [NonSerialized] private IDalamudPluginInterface? pluginInterface;
 
     public void Initialize(IDalamudPluginInterface pluginInterface) => this.pluginInterface = pluginInterface;
+
+    /// <summary>De-duplicate and merge the built-in block list into an existing config.</summary>
+    public void EnsureBlockedIds()
+    {
+        BlockedStatusIds ??= new List<uint>();
+        var builtin = new List<uint> { 2,3,4,5,7,13,20,21,1343,142,149,604,905,911,1257,1293,1294,1295,1296,
+            1422,1579,1580,1681,1958,1959,1960,1961,2161,2162,2163,2164,2381,2382,2383,2384,2538,2539,2540,2541,
+            2936,3629,3694,3698,3699,3700,3701,3715,3716,3717,3718,3719,3737,3909 };
+        var merged = new List<uint>();
+        foreach (var id in BlockedStatusIds)
+            if (!merged.Contains(id)) merged.Add(id);
+        foreach (var id in builtin)
+            if (!merged.Contains(id)) merged.Add(id);
+        if (merged.Count != BlockedStatusIds.Count)
+        {
+            BlockedStatusIds = merged;
+            Save();
+        }
+    }
 
     public void Save() => pluginInterface?.SavePluginConfig(this);
 }

@@ -60,8 +60,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new Dalamud.Game.Command.CommandInfo(OnCommand)
         {
-            HelpMessage = "",
-            ShowInHelp = false,
+            HelpMessage = "Open PvPGuard settings (anti-knockback / anti-status).",
+            ShowInHelp = true,
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;

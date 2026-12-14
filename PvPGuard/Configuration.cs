@@ -19,6 +19,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Only apply protections inside PvP zones.</summary>
     public bool PvPOnly { get; set; } = true;
 
+    /// <summary>Prevent fall damage by filtering fall flags in position packets.</summary>
+    public bool NoFallDamage { get; set; } = true;
+
     /// <summary>Show a small on-screen indicator when a protection is active.</summary>
     public bool ShowIndicator { get; set; } = false;
 

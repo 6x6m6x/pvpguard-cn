@@ -223,8 +223,6 @@ public sealed class ConfigWindow : Window
 
         var showJob = cfg.FrontlineShowJob;
         if (ImGui.Checkbox("显示职业缩写", ref showJob)) { cfg.FrontlineShowJob = showJob; cfg.Save(); }
-        var showTag = cfg.FrontlineShowCompanyTag;
-        if (ImGui.Checkbox("显示阵营标签", ref showTag)) { cfg.FrontlineShowCompanyTag = showTag; cfg.Save(); }
         var jobFilter = cfg.FrontlineJobFilterEnabled;
         if (ImGui.Checkbox("仅显示特定职业", ref jobFilter)) { cfg.FrontlineJobFilterEnabled = jobFilter; cfg.Save(); }
         if (ImGui.CollapsingHeader("选择职业"))

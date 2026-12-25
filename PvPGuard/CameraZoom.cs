@@ -36,13 +36,14 @@ public sealed unsafe class CameraZoom : IDisposable
         }
     }
 
-    public void Apply(float zoom, float fov)
+    public void Apply(float zoom, float fov, bool setCurrent = false)
     {
         if (!Ready) return;
         try
         {
             var cameraStruct = *(nint*)pointerAddress;
             if (cameraStruct == 0) return;
+            if (setCurrent) *(float*)(cameraStruct + CurrentZoom) = zoom;
             *(float*)(cameraStruct + MinZoom) = 0.01f;
             *(float*)(cameraStruct + MaxZoom) = zoom;
             *(float*)(cameraStruct + MinFov) = 0.01f;

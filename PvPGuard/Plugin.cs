@@ -34,9 +34,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
-    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
-    [PluginService] internal static ICondition Condition { get; private set; } = null!;
 
     private const string CommandName = "/statushelper";
 
@@ -44,7 +42,6 @@ public sealed class Plugin : IDalamudPlugin
     public readonly WindowSystem WindowSystem = new("StatusHelper");
     private ConfigWindow ConfigWindow { get; init; } = null!;
     private IndicatorWindow IndicatorWindow { get; init; } = null!;
-    private FrontlineRadar? frontlineRadar;
     private CameraZoom? cameraZoom;
     private long receiveActionEffectHits;
     private long lastZoomKeyMs;
@@ -56,7 +53,6 @@ public sealed class Plugin : IDalamudPlugin
     public bool SpeedHookReady { get; private set; }
     public bool ActionRangeHookReady { get; private set; }
     public bool ActorRadiusHookReady { get; private set; }
-    public bool FrontlineRadarReady => frontlineRadar?.Ready ?? false;
     public bool CameraZoomReady => cameraZoom?.Ready ?? false;
     public float CameraDistance => cameraZoom?.GetDistance() ?? 0f;
 
@@ -254,8 +250,6 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Framework.Update += OnFrameworkUpdate;
-        try { frontlineRadar = new FrontlineRadar(this); }
-        catch (Exception ex) { Log.Warning(ex, "Frontline radar init failed."); }
         try { cameraZoom = new CameraZoom(); }
         catch (Exception ex) { Log.Warning(ex, "CameraZoom init failed."); }
     }
@@ -580,7 +574,6 @@ public sealed class Plugin : IDalamudPlugin
         actionRangeHook?.Dispose();
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
-        frontlineRadar?.Dispose();
         cameraZoom?.Dispose();
         WindowSystem.RemoveAllWindows();
     }

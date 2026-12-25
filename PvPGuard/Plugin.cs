@@ -578,6 +578,7 @@ public sealed class Plugin : IDalamudPlugin
         var local = ObjectTable.LocalPlayer;
         if (am == null || local == null) return false;
         if (am->GetActionStatus(ActionType.Action, actionId) != 0) return false;
+        // Self-only: always target own entity ID, never party/alliance members.
         am->UseAction(ActionType.Action, actionId, local.EntityId);
         return true;
     }
@@ -619,8 +620,8 @@ public sealed class Plugin : IDalamudPlugin
                 if (TryUsePvpAction(id)) { lastHealMs = now; return; }
             }
         }
-        // PvP common recovery actions: Recuperate (29711), Standard-issue Elixir (29055).
-        if (TryUsePvpAction(29711) || TryUsePvpAction(29055)) lastHealMs = now;
+        // PvP common recovery: Recuperate (29711) only; never Standard-issue Elixir.
+        if (TryUsePvpAction(29711)) lastHealMs = now;
     }
 
     private void RunAntiSamurai()

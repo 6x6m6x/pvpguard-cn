@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.12.0",
+    "Description": "",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.12 新增独立「自动净化」与「一键防武士」（地天武士着色标记、崩破瞬间自动护盾抵消斩铁剑、可选自带防御）",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798233480",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11112.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11112.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11112.zip"
+  }
+]

@@ -54,6 +54,13 @@ public class Configuration : IPluginConfiguration
     public float AutoSelectHpThreshold { get; set; } = 0.5f;
     public float AutoSelectRange { get; set; } = 20f;
 
+    // ---- v1.1.4: Frontline enemy minimap (all OFF by default) ----
+    public bool FrontlineRadarEnabled { get; set; } = false;
+    public bool FrontlineShowJob { get; set; } = true;
+    public bool FrontlineJobFilterEnabled { get; set; } = false;
+    public bool FrontlineShowCompanyTag { get; set; } = false;
+    public List<int> FrontlineFilteredJobs { get; set; } = new();
+
     /// <summary>Debuff status IDs to suppress when AntiStatus is enabled.</summary>
     public List<uint> BlockedStatusIds { get; set; } = new()
     {

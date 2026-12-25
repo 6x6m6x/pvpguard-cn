@@ -171,7 +171,7 @@ public sealed class ConfigWindow : Window
                 cfg.Save();
             }
             ImGui.SameLine();
-            HelpMarker("每帧取消对带地天(1240)武士的选中，自动选敌也跳过，避免攻击触发地天反击吃崩破。");
+            HelpMarker("每帧取消对带地天(1240)武士的选中，自动选敌也跳过，避免攻击触发地天反击吃崩破；学者/贤者自动排除（DoT 为主要输出）。");
             var autoGuard = cfg.AutoGuardSamurai;
             if (ImGui.Checkbox("自带防御替代护盾", ref autoGuard))
             {

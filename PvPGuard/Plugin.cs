@@ -128,6 +128,7 @@ public sealed class Plugin : IDalamudPlugin
     private long lastSelectCheckMs;
     private long lastPurifyMs;
     private long lastShieldMs;
+    private long lastHealMs;
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     public unsafe Plugin()
@@ -370,6 +371,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             RunCombatEnhancements();
             RunAutoPurify();
+            RunAutoHeal();
             RunAntiSamurai();
         }
         if (!Configuration.AntiStatus || !ShouldProtect()) return;
@@ -598,6 +600,27 @@ public sealed class Plugin : IDalamudPlugin
         if (HasAnyStatus(new uint[] { 3054, 3248, 3673 })) return;
         if (!HasAnyStatus(PurifiableStatusIds)) return;
         if (TryUsePvpAction(29056)) lastPurifyMs = now; // Purify
+    }
+
+    private void RunAutoHeal()
+    {
+        if (!Configuration.AutoHeal) return;
+        var now = Environment.TickCount64;
+        if (now - lastHealMs < 500) return;
+        var local = ObjectTable.LocalPlayer;
+        if (local == null || local.MaxHp <= 0) return;
+        var pct = (float)local.CurrentHp / local.MaxHp * 100f;
+        if (pct >= Configuration.AutoHealThreshold) return;
+        if (!string.IsNullOrWhiteSpace(Configuration.HealActionIds))
+        {
+            foreach (var part in Configuration.HealActionIds.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!uint.TryParse(part.Trim(), out var id) || id == 0) continue;
+                if (TryUsePvpAction(id)) { lastHealMs = now; return; }
+            }
+        }
+        // PvP common recovery actions: Recuperate (29711), Standard-issue Elixir (29055).
+        if (TryUsePvpAction(29711) || TryUsePvpAction(29055)) lastHealMs = now;
     }
 
     private void RunAntiSamurai()

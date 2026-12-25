@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "CloudFlash",
+    "Name": "PvPGuard",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.1.0",
+    "Description": "Anti-knockback and anti-status-effect plugin for FFXIV CN (Dalamud Soil). Includes an in-game settings UI.",
+    "Punchline": "战场防护：防击退 / 防异常状态",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.1 静默双列版：功能开关 / 数值参数 分类，固定双列宽度，状态 ID 折叠",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798217601",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip"
+  }
+]

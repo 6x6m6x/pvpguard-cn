@@ -9,7 +9,7 @@ public sealed class ConfigWindow : Window
 {
     private readonly Plugin plugin;
 
-    public ConfigWindow(Plugin plugin) : base("PvPGuard 设置", ImGuiWindowFlags.AlwaysAutoResize)
+    public ConfigWindow(Plugin plugin) : base("状态辅助", ImGuiWindowFlags.AlwaysAutoResize)
     {
         this.plugin = plugin;
         Size = new Vector2(440, 0);
@@ -20,9 +20,9 @@ public sealed class ConfigWindow : Window
     {
         var cfg = plugin.Configuration;
 
-        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "PvPGuard — 战场防护");
+        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "状态辅助 — 战场防护");
         ImGui.Separator();
-        ImGui.TextWrapped("仅限国服卫月 (Dalamud Soil)。命令 /pvpguard 打开本窗口，/pvpguard on|off 快速开关。");
+        ImGui.TextWrapped("命令 /statushelper 打开本窗口，/statushelper on|off 快速开关防护。");
         ImGui.NewLine();
 
         var antiKb = cfg.AntiKnockback;
@@ -70,6 +70,69 @@ public sealed class ConfigWindow : Window
         if (ImGui.Checkbox("忽略魅惑/恐惧强制动作", ref ignoreCharm))
         {
             cfg.IgnoreCharmFear = ignoreCharm;
+            cfg.Save();
+        }
+
+        ImGui.NewLine();
+        ImGui.Separator();
+        ImGui.TextColored(new Vector4(1f, 0.75f, 0.35f, 1f), "高级调节（默认全关，风险自负）");
+        ImGui.TextWrapped("命令：/statushelper speed <0-20> · /statushelper range <0-20> · /statushelper radius <0-5> · /statushelper enh-off 全关。");
+        ImGui.NewLine();
+
+        var speedOn = cfg.SpeedAdjust;
+        if (ImGui.Checkbox("调节移动速度", ref speedOn))
+        {
+            cfg.SpeedAdjust = speedOn && cfg.SpeedAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.SpeedHookReady ? "[签名已命中]" : "[签名未命中]");
+        var speedAdd = cfg.SpeedAdd;
+        if (ImGui.SliderFloat("移速增量", ref speedAdd, 0f, 20f, "%.2f"))
+        {
+            cfg.SpeedAdd = speedAdd;
+            if (speedAdd > 0f && !cfg.SpeedAdjust) cfg.SpeedAdjust = true;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        HelpMarker("在原始移速上叠加固定值。过高会触发 90002 强制断线；建议 0.1~0.5 起调。");
+
+        var rangeOn = cfg.ActionRangeExtend;
+        if (ImGui.Checkbox("技能释放距离加长（长臂猿）", ref rangeOn))
+        {
+            cfg.ActionRangeExtend = rangeOn && cfg.ActionRangeAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.ActionRangeHookReady ? "[签名已命中]" : "[签名未命中]");
+        var rangeAdd = cfg.ActionRangeAdd;
+        if (ImGui.SliderFloat("距离增量", ref rangeAdd, 0f, 20f, "%.1f"))
+        {
+            cfg.ActionRangeAdd = rangeAdd;
+            if (rangeAdd > 0f && !cfg.ActionRangeExtend) cfg.ActionRangeExtend = true;
+            cfg.Save();
+        }
+        if (ImGui.Button("0")) { cfg.ActionRangeAdd = 0f; cfg.ActionRangeExtend = false; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("2")) { cfg.ActionRangeAdd = 2f; cfg.ActionRangeExtend = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("5")) { cfg.ActionRangeAdd = 5f; cfg.ActionRangeExtend = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("20")) { cfg.ActionRangeAdd = 20f; cfg.ActionRangeExtend = true; cfg.Save(); }
+
+        var radiusOn = cfg.ActorRadiusExtend;
+        if (ImGui.Checkbox("目标判定半径加长", ref radiusOn))
+        {
+            cfg.ActorRadiusExtend = radiusOn && cfg.ActorRadiusAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.ActorRadiusHookReady ? "[签名已命中]" : "[签名未命中]");
+        var radiusAdd = cfg.ActorRadiusAdd;
+        if (ImGui.SliderFloat("半径增量", ref radiusAdd, 0f, 5f, "%.1f"))
+        {
+            cfg.ActorRadiusAdd = radiusAdd;
+            if (radiusAdd > 0f && !cfg.ActorRadiusExtend) cfg.ActorRadiusExtend = true;
             cfg.Save();
         }
 

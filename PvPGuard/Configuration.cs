@@ -60,6 +60,12 @@ public class Configuration : IPluginConfiguration
     public bool FrontlineJobFilterEnabled { get; set; } = false;
     public bool FrontlineShowCompanyTag { get; set; } = false;
     public List<int> FrontlineFilteredJobs { get; set; } = new();
+    public float FrontlineRadarRange { get; set; } = 40f;
+
+    // ---- v1.1.5: camera zoom / FOV (OFF by default) ----
+    public bool CameraZoomEnabled { get; set; } = false;
+    public float CameraZoomValue { get; set; } = 20f;
+    public float CameraFovValue { get; set; } = 0.78f;
 
     /// <summary>Debuff status IDs to suppress when AntiStatus is enabled.</summary>
     public List<uint> BlockedStatusIds { get; set; } = new()
@@ -84,7 +90,7 @@ public class Configuration : IPluginConfiguration
         BlockedStatusIds ??= new List<uint>();
         var builtin = new List<uint> { 2,3,4,5,7,13,1343,142,149,604,905,911,1257,1293,1294,1295,1296,
             1422,1579,1580,1681,1958,1959,1960,1961,2161,2162,2163,2164,2381,2382,2383,2384,2538,2539,2540,2541,
-            2936,3629,3694,3698,3699,3700,3701,3715,3716,3717,3718,3719,3737,3909 };
+            2936,3202,3629,3694,3698,3699,3700,3701,3715,3716,3717,3718,3719,3737,3909 };
         // 20 = TP Bleed (obsolete mechanic), 21 = HP Boost (a buff, not a debuff).
         var removed = new List<uint> { 20, 21 };
         var merged = new List<uint>();

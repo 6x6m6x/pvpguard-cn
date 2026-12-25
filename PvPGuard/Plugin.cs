@@ -483,6 +483,8 @@ public sealed class Plugin : IDalamudPlugin
                     if (obj is not IBattleChara bc || obj.EntityId == local.EntityId) continue;
                     if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue; // never pick empty/dead
                     if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
+                    if (Configuration.AntiSamurai && Configuration.BlockTargetDitian &&
+                        bc.StatusList.Any(st => st.StatusId == 1240)) continue;
                     var go = (Character*)bc.Address;
                     if (go == null) continue;
                     if (go->IsPartyMember || go->IsAllianceMember || go->IsFriend) continue; // no allies
@@ -630,6 +632,12 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (!Configuration.AntiSamurai) return;
         var now = Environment.TickCount64;
+        // Keep Chiten samurai untargetable so no attack can trigger Kuzushi.
+        if (Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
+        {
+            if (cur.StatusList?.Any(st => st != null && st.StatusId == 1240) ?? false)
+                TargetManager.Target = null;
+        }
         if (now - lastShieldMs < 120) return;
         var local = ObjectTable.LocalPlayer;
         if (local == null) return;

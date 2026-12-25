@@ -65,6 +65,8 @@ public class Configuration : IPluginConfiguration
     public bool AntiSamurai { get; set; } = false;
     public bool MarkDitian { get; set; } = true;
     public bool AutoGuardSamurai { get; set; } = false;
+    public bool NativeMapOverlayEnabled { get; set; } = false;
+
     public bool BlockTargetDitian { get; set; } = false;
     public int SelectedJobIndex { get; set; } = 0;
     public string ShieldActionIds { get; set; } = "";

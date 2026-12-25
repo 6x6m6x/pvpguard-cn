@@ -96,6 +96,13 @@ public sealed class ConfigWindow : Window
         }
         ImGui.SameLine();
         HelpMarker("在原始移速上叠加固定值。过高会触发 90002 强制断线；建议 0.1~0.5 起调。");
+        if (ImGui.Button("0")) { cfg.SpeedAdd = 0f; cfg.SpeedAdjust = false; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.125")) { cfg.SpeedAdd = 0.125f; cfg.SpeedAdjust = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.25")) { cfg.SpeedAdd = 0.25f; cfg.SpeedAdjust = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.35")) { cfg.SpeedAdd = 0.35f; cfg.SpeedAdjust = true; cfg.Save(); }
 
         var rangeOn = cfg.ActionRangeExtend;
         if (ImGui.Checkbox("技能释放距离加长（长臂猿）", ref rangeOn))

@@ -642,8 +642,9 @@ public sealed class Plugin : IDalamudPlugin
                     var ch = (Character*)bc.Address;
                     if (ch == null || !ch->IsHostile) continue;
                     bool hasDitian = false;
-                    foreach (ref var st in ch->StatusManager.Status)
-                        if (st.StatusId == 1240) { hasDitian = true; break; }
+                    if (bc.StatusList != null)
+                        foreach (var st in bc.StatusList)
+                            if (st != null && st.StatusId == 1240) { hasDitian = true; break; }
                     if (!hasDitian) continue;
                 }
                 if (!GameGui.WorldToScreen(bc.Position + new Vector3(0f, 2.2f, 0f), out var sp)) continue;

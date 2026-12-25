@@ -2,7 +2,7 @@
   "Author": "懒羊羊",
   "Name": "懒羊羊插件",
   "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
-  "Description": "自用，不能保证对别人生效",
+  "Description": "",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "AcceptsFeedback": false

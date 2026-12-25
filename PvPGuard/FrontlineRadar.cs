@@ -36,7 +36,7 @@ public sealed unsafe class FrontlineRadar : IDisposable
     };
 
     private readonly Plugin plugin;
-    private readonly Dictionary<uint, float> sizeFactorDict;
+    private readonly Dictionary<uint, ushort> sizeFactorDict;
     private readonly List<(Vector3 pos, string label, uint color)> dots = new();
     private Vector2? mapOrigin;
     private readonly Vector2[] mapPosSize = new Vector2[2];
@@ -49,7 +49,7 @@ public sealed unsafe class FrontlineRadar : IDisposable
         "48 89 5C 24 ?? 57 48 83 EC 20 48 8B DA 8B F9 E8 ?? ?? ?? ?? 4C 8B C3";
 
     private float MapScale => *(float*)((byte*)MapAddon + 956);
-    private AtkUnitBase* MapAddon => plugin.GameGui.GetAddonByName<AtkUnitBase>("AreaMap", 1);
+    private AtkUnitBase* MapAddon => Plugin.GameGui.GetAddonByName<AtkUnitBase>("AreaMap", 1);
     private float WorldToMapScale =>
         MapScale * sizeFactorDict.GetValueOrDefault(Plugin.ClientState.TerritoryType, 100f) / 100f * globalUiScale;
 
@@ -68,19 +68,19 @@ public sealed unsafe class FrontlineRadar : IDisposable
         {
             Plugin.Log.Warning(ex, "Frontline CanAttack signature unavailable.");
         }
-        plugin.PluginInterface.UiBuilder.Draw += OnDraw;
+        Plugin.PluginInterface.UiBuilder.Draw += OnDraw;
     }
 
     public bool Ready => canAttackReady;
 
-    public void Dispose() => plugin.PluginInterface.UiBuilder.Draw -= OnDraw;
+    public void Dispose() => Plugin.PluginInterface.UiBuilder.Draw -= OnDraw;
 
     private void OnDraw()
     {
         dots.Clear();
         var cfg = plugin.Configuration;
         if (!cfg.FrontlineRadarEnabled || canAttack == null) return;
-        if (Plugin.ClientState.LocalPlayer is not { } local || !Plugin.ClientState.IsPvP) return;
+        if (Plugin.ObjectTable.LocalPlayer is not { } local || !Plugin.ClientState.IsPvP) return;
         if (Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51]) return;
 
         foreach (var o in Plugin.ObjectTable)
@@ -95,12 +95,6 @@ public sealed unsafe class FrontlineRadar : IDisposable
 
                 var job = Jobs.FirstOrDefault(j => j.Id == jobId);
                 var label = cfg.FrontlineShowJob && job.Abbr != null ? job.Abbr : string.Empty;
-                if (cfg.FrontlineShowCompanyTag)
-                {
-                    var tag = o.CompanyTag ?? string.Empty;
-                    if (tag.Length > 0)
-                        label = string.IsNullOrEmpty(label) ? tag : label + " " + tag;
-                }
                 uint color = job.Role switch
                 {
                     1 => 0xFFE6C96Au, // tank

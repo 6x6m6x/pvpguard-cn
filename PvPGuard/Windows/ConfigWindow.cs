@@ -115,6 +115,15 @@ public sealed class ConfigWindow : Window
         ImGui.SameLine();
         HelpMarker("PvP 区域内小地图显示敌对玩家，按职业着色；可在右列筛选特定职业。" + (plugin.FrontlineRadarReady ? "" : " [签名未命中]"));
 
+        var zoom = cfg.CameraZoomEnabled;
+        if (ImGui.Checkbox("调整视野 / FOV", ref zoom))
+        {
+            cfg.CameraZoomEnabled = zoom;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        HelpMarker("解除视距与视角上限，默认 20m / 0.78。" + (plugin.CameraZoomReady ? "" : " [签名未命中]"));
+
         ImGui.NewLine();
         if (ImGui.CollapsingHeader("被拦截的状态 ID"))
             ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
@@ -225,6 +234,12 @@ public sealed class ConfigWindow : Window
         if (ImGui.Checkbox("显示职业缩写", ref showJob)) { cfg.FrontlineShowJob = showJob; cfg.Save(); }
         var jobFilter = cfg.FrontlineJobFilterEnabled;
         if (ImGui.Checkbox("仅显示特定职业", ref jobFilter)) { cfg.FrontlineJobFilterEnabled = jobFilter; cfg.Save(); }
+        var range = cfg.FrontlineRadarRange;
+        if (ImGui.SliderFloat("雷达范围", ref range, 10f, 100f, "%.0fm"))
+        {
+            cfg.FrontlineRadarRange = range;
+            cfg.Save();
+        }
         if (ImGui.CollapsingHeader("选择职业"))
         {
             foreach (var (id, abbr, name, role) in FrontlineRadar.Jobs)
@@ -237,6 +252,29 @@ public sealed class ConfigWindow : Window
                     cfg.Save();
                 }
             }
+        }
+
+        ImGui.Separator();
+        ImGui.TextColored(new Vector4(0.8f, 0.8f, 1f, 1f), "视野");
+        ImGui.Separator();
+
+        var zVal = cfg.CameraZoomValue;
+        if (ImGui.SliderFloat("视距上限", ref zVal, 5f, 50f, "%.1fm"))
+        {
+            cfg.CameraZoomValue = zVal;
+            cfg.Save();
+        }
+        var fovVal = cfg.CameraFovValue;
+        if (ImGui.SliderFloat("FOV 上限", ref fovVal, 0.3f, 1.6f, "%.2f"))
+        {
+            cfg.CameraFovValue = fovVal;
+            cfg.Save();
+        }
+        if (ImGui.Button("默认 20 / 0.78"))
+        {
+            cfg.CameraZoomValue = 20f;
+            cfg.CameraFovValue = 0.78f;
+            cfg.Save();
         }
 
         ImGui.Columns(1);

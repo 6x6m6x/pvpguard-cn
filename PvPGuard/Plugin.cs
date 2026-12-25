@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Numerics;
+using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using Dalamud.Game;
 using Dalamud.Hooking;
 using Dalamud.Game.ClientState.Objects;
@@ -28,6 +31,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInteropProvider Interop { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
+    [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
 
     private const string CommandName = "/statushelper";
 
@@ -107,6 +111,8 @@ public sealed class Plugin : IDalamudPlugin
         "E8 ?? ?? ?? ?? F3 ?? ?? ?? ?? ?? ?? ?? F3 ?? ?? ?? F3 ?? ?? ?? 0F ?? ?? F3 0F 11 83 ?? ?? ?? ??";
 
     private bool lastInPvp;
+    private long lastCastCheckMs;
+    private long lastSelectCheckMs;
 
     public unsafe Plugin()
     {
@@ -307,6 +313,8 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        if (ShouldProtect())
+            RunCombatEnhancements();
         if (!Configuration.AntiStatus || !ShouldProtect()) return;
         try
         {
@@ -334,6 +342,79 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
+    private unsafe void RunCombatEnhancements()
+    {
+        var now = Environment.TickCount64;
+
+        // 1. Auto-cancel cast when target dies / disappears (skip mount & event items).
+        if (Configuration.AutoCancelCast && now - lastCastCheckMs >= 200)
+        {
+            lastCastCheckMs = now;
+            try
+            {
+                var am = ActionManager.Instance();
+                if (am != null && am->CastTimeTotal > 0f && am->CastTimeElapsed < am->CastTimeTotal &&
+                    am->CastActionType != ActionType.Mount && am->CastActionType != ActionType.EventItem)
+                {
+                    var tid = am->CastTargetId.Id;
+                    bool deadOrGone = tid is not (0 or 0xE0000000);
+                    if (deadOrGone)
+                    {
+                        var target = ObjectTable.SearchByEntityId(tid);
+                        deadOrGone = target is not BattleChara bc || bc.CurrentHp <= 0;
+                    }
+                    if (deadOrGone)
+                    {
+                        if (am->ActionQueued) am->ActionQueued = false;
+                        var ui = UIState.Instance();
+                        if (ui != null) ui->Hotbar.CancelCast();
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Debug(ex, "Auto-cancel cast skipped."); }
+        }
+
+        // 2 / 3. Remove backswing (AnimationLock=0, includes LB) or clamp to 0.15s for triple weave.
+        if (Configuration.NoBackswing || Configuration.TripleWeave)
+        {
+            try
+            {
+                var am = ActionManager.Instance();
+                if (am != null && am->AnimationLock > 0f)
+                {
+                    if (Configuration.NoBackswing)
+                        am->AnimationLock = 0f;
+                    else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
+                        am->AnimationLock = 0.15f;
+                }
+            }
+            catch (Exception ex) { Log.Debug(ex, "AnimationLock tweak skipped."); }
+        }
+
+        // 4. Auto-select lowest-HP% hostile player (skip protected / dead / out of range).
+        if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100 && ObjectTable.LocalPlayer is { } local)
+        {
+            lastSelectCheckMs = now;
+            try
+            {
+                BattleChara? best = null;
+                var bestPct = Configuration.AutoSelectHpThreshold;
+                foreach (var obj in ObjectTable)
+                {
+                    if (obj is not BattleChara bc || obj.EntityId == local.EntityId) continue;
+                    if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
+                    if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
+                    if (Vector3.Distance(local.Position, bc.Position) > Configuration.AutoSelectRange) continue;
+                    var pct = (float)bc.CurrentHp / bc.MaxHp;
+                    if (pct < bestPct) { bestPct = pct; best = bc; }
+                }
+                if (best != null && TargetManager.Target?.EntityId != best.EntityId)
+                    TargetManager.Target = best;
+            }
+            catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
+        }
+    }
+
     private void OnCommand(string command, string args)
     {
         var parts = args.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -352,12 +433,32 @@ public sealed class Plugin : IDalamudPlugin
                 Configuration.Save();
                 return;
             case "enh-off":
+                Configuration.AutoCancelCast = false;
+                Configuration.NoBackswing = false;
+                Configuration.TripleWeave = false;
+                Configuration.AutoSelectLowHp = false;
                 Configuration.SpeedAdjust = false;
                 Configuration.SpeedAdd = 0f;
                 Configuration.ActionRangeExtend = false;
                 Configuration.ActionRangeAdd = 0f;
                 Configuration.ActorRadiusExtend = false;
                 Configuration.ActorRadiusAdd = 0f;
+                Configuration.Save();
+                return;
+            case "cast":
+                Configuration.AutoCancelCast = !Configuration.AutoCancelCast;
+                Configuration.Save();
+                return;
+            case "backswing":
+                Configuration.NoBackswing = !Configuration.NoBackswing;
+                Configuration.Save();
+                return;
+            case "triple":
+                Configuration.TripleWeave = !Configuration.TripleWeave;
+                Configuration.Save();
+                return;
+            case "select":
+                Configuration.AutoSelectLowHp = !Configuration.AutoSelectLowHp;
                 Configuration.Save();
                 return;
             case "speed":

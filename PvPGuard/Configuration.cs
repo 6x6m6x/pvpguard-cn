@@ -42,6 +42,18 @@ public class Configuration : IPluginConfiguration
     public bool ActorRadiusExtend { get; set; } = false;
     public float ActorRadiusAdd { get; set; } = 0f;
 
+    // ---- v1.1.0: combat QoL (all OFF by default) ----
+    /// <summary>Cancel current cast when its target dies or disappears.</summary>
+    public bool AutoCancelCast { get; set; } = false;
+    /// <summary>Zero ActionManager.AnimationLock (removes post-skill backswing, includes LB).</summary>
+    public bool NoBackswing { get; set; } = false;
+    /// <summary>Clamp AnimationLock to 0.15s for triple weaving.</summary>
+    public bool TripleWeave { get; set; } = false;
+    /// <summary>Auto-target the lowest-HP-percentage enemy in range.</summary>
+    public bool AutoSelectLowHp { get; set; } = false;
+    public float AutoSelectHpThreshold { get; set; } = 0.5f;
+    public float AutoSelectRange { get; set; } = 20f;
+
     /// <summary>Debuff status IDs to suppress when AntiStatus is enabled.</summary>
     public List<uint> BlockedStatusIds { get; set; } = new()
     {

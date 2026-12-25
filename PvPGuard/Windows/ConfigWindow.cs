@@ -8,16 +8,18 @@ namespace PvPGuard.Windows;
 public sealed class ConfigWindow : Window
 {
     private readonly Plugin plugin;
+    private int selectedTab;
 
+    private static readonly string[] Tabs = { "防护", "一键防武士", "自动恢复", "战斗增强", "状态表" };
+    private static readonly Vector4 DrBlue = new(0.22f, 0.56f, 0.92f, 1f);
+    private static readonly Vector4 DrBlueHover = new(0.36f, 0.68f, 1f, 1f);
+    private static readonly Vector4 DrBlueActive = new(0.16f, 0.44f, 0.76f, 1f);
 
     private static readonly string[] JobNames = {
         "自动（当前职业）", "骑士 PLD", "武僧 MNK", "战士 WAR", "龙骑 DRG", "诗人 BRD",
         "白魔 WHM", "黑魔 BLM", "召唤 SMN", "学者 SCH", "忍者 NIN", "机工 MCH",
         "黑骑 DRK", "占星 AST", "武士 SAM", "赤魔 RDM", "枪刃 GNB", "舞者 DNC",
         "钐镰 RPR", "贤者 SGE", "蝰蛇 VPR", "绘灵 PCT"
-    };
-    private static readonly int[] JobIds = {
-        0, 19, 20, 21, 22, 23, 24, 25, 27, 28, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42
     };
     private static readonly uint[][] JobShieldIds = {
         new uint[]{}, new uint[]{29067,29066}, new uint[]{29482}, new uint[]{29082}, new uint[]{}, new uint[]{},
@@ -32,244 +34,173 @@ public sealed class ConfigWindow : Window
         new uint[]{}, new uint[]{29258,29256}, new uint[]{}, new uint[]{}
     };
 
-    public ConfigWindow(Plugin plugin) : base("状态辅助")
+    public ConfigWindow(Plugin plugin) : base("懒羊羊插件###StatusHelper-Cfg")
     {
         this.plugin = plugin;
-        Size = new Vector2(780, 540);
-        SizeCondition = ImGuiCond.Always;
+        Size = new Vector2(820, 520);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(680, 420) };
+        Flags = ImGuiWindowFlags.NoScrollbar;
     }
 
     public override void Draw()
     {
         var cfg = plugin.Configuration;
-
-        ImGui.Columns(2, "statushelper_cfg", false);
-        ImGui.SetColumnWidth(0, 250f);
-
-        // ── 左列：功能开关 ──
-        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "功能开关");
-        ImGui.Separator();
-
-        var antiKb = cfg.AntiKnockback;
-        if (ImGui.Checkbox("防击退 / 免位移", ref antiKb))
-        {
-            cfg.AntiKnockback = antiKb;
-            cfg.Save();
-        }
+        DrawSidebar();
         ImGui.SameLine();
-        HelpMarker("拦截游戏击退函数，免疫 DK 马桶、战士死斗等吸引/击退位移。");
-
-        var antiStatus = cfg.AntiStatus;
-        if (ImGui.Checkbox("防异常状态", ref antiStatus))
+        ImGui.BeginChild("DRContent", new Vector2(0, 0), false, ImGuiWindowFlags.NoScrollbar);
         {
-            cfg.AntiStatus = antiStatus;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("清除眩晕/沉睡/束缚/重度/沉默/麻痹/缓速等常见 PvP 异常状态。");
-
-        var pvpOnly = cfg.PvPOnly;
-        if (ImGui.Checkbox("仅在 PvP 区域生效", ref pvpOnly))
-        {
-            cfg.PvPOnly = pvpOnly;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("勾选后只在战场/PvP 区域生效。");
-
-        var indicator = cfg.ShowIndicator;
-        if (ImGui.Checkbox("显示状态指示器", ref indicator))
-        {
-            cfg.ShowIndicator = indicator;
-            cfg.Save();
-        }
-
-        var noFall = cfg.NoFallDamage;
-        if (ImGui.Checkbox("无摔落伤害", ref noFall))
-        {
-            cfg.NoFallDamage = noFall;
-            cfg.Save();
-        }
-
-        var ignoreCharm = cfg.IgnoreCharmFear;
-        if (ImGui.Checkbox("忽略魅惑/恐惧强制动作", ref ignoreCharm))
-        {
-            cfg.IgnoreCharmFear = ignoreCharm;
-            cfg.Save();
-        }
-
-        ImGui.Separator();
-
-        var autoCancel = cfg.AutoCancelCast;
-        if (ImGui.Checkbox("自动中断咏唱", ref autoCancel))
-        {
-            cfg.AutoCancelCast = autoCancel;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("读条目标死亡或消失时自动 CancelCast（跳过坐骑/任务道具），200ms 节流。");
-
-        var noBackswing = cfg.NoBackswing;
-        if (ImGui.Checkbox("取消技能后摇（含极限技）", ref noBackswing))
-        {
-            cfg.NoBackswing = noBackswing;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("每帧清零 ActionManager.AnimationLock，含 LB 与所有技能。与「三插」互斥，优先本项。");
-
-        var triple = cfg.TripleWeave;
-        if (ImGui.Checkbox("三插（动画锁 0.15s）", ref triple))
-        {
-            cfg.TripleWeave = triple;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("将 AnimationLock 压到 0.15s 实现 GCD 内三插。若已启用 FuckAnimationLock 请二选一。");
-
-        ImGui.Separator();
-
-        var autoPurify = cfg.AutoPurify;
-        if (ImGui.Checkbox("自动净化", ref autoPurify))
-        {
-            cfg.AutoPurify = autoPurify;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("仅对自己：吃到眩晕/加重/止步/沉默/冻结/自然的奇迹时自动施放净化(29056)，目标恒为自身，2000MP，4s CD。");
-
-        var autoHeal = cfg.AutoHeal;
-        if (ImGui.Checkbox("低血量自动回血", ref autoHeal))
-        {
-            cfg.AutoHeal = autoHeal;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("单纯回血（仅自身）：血量低于阈值时优先用配置的治疗技能，回退 PvP 自愈(29711)，不使用军用圣灵药。");
-
-        var antiSamurai = cfg.AntiSamurai;
-        if (ImGui.Checkbox("一键防武士", ref antiSamurai))
-        {
-            cfg.AntiSamurai = antiSamurai;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("标记开地天的武士；吃到崩破(3202)瞬间自动上护盾，抵消斩铁剑即死判定。");
-        if (antiSamurai)
-        {
-            ImGui.Indent(16f);
-            var markDitian = cfg.MarkDitian;
-            if (ImGui.Checkbox("标记地天武士", ref markDitian))
+            ImGui.Dummy(new Vector2(1f, 10f));
+            switch (selectedTab)
             {
-                cfg.MarkDitian = markDitian;
-                cfg.Save();
+                case 0: DrawProtection(cfg); break;
+                case 1: DrawAntiSamurai(cfg); break;
+                case 2: DrawRecovery(cfg); break;
+                case 3: DrawCombat(cfg); break;
+                case 4: DrawStatusTable(cfg); break;
             }
-            var blockDitian = cfg.BlockTargetDitian;
-            if (ImGui.Checkbox("地天武士不可选中", ref blockDitian))
+        }
+        ImGui.EndChild();
+    }
+
+    private void DrawSidebar()
+    {
+        ImGui.BeginChild("DRSidebar", new Vector2(188f, 0f), false, ImGuiWindowFlags.NoScrollbar);
+        {
+            ImGui.Dummy(new Vector2(1f, 18f));
+            var title = "懒羊羊插件";
+            ImGui.SetCursorPosX(Math.Max(8f, (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(title).X) / 2f));
+            ImGui.TextColored(DrBlue, title);
+            var ver = "[1.1.18]";
+            ImGui.SetCursorPosX(Math.Max(8f, (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(ver).X) / 2f));
+            ImGui.TextDisabled(ver);
+            ImGui.Dummy(new Vector2(1f, 14f));
+
+            var btnW = ImGui.GetContentRegionAvail().X - 16f;
+            ImGui.SetCursorPosX(8f);
+            for (var i = 0; i < Tabs.Length; i++)
             {
-                cfg.BlockTargetDitian = blockDitian;
-                cfg.Save();
+                if (DrawNavButton(Tabs[i], selectedTab == i, btnW))
+                    selectedTab = i;
+                ImGui.Spacing();
             }
+        }
+        ImGui.EndChild();
+    }
+
+    private static bool DrawNavButton(string text, bool selected, float width)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, selected ? ImGui.GetColorU32(DrBlue) : ImGui.GetColorU32(ImGuiCol.ChildBg));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGui.GetColorU32(DrBlueHover));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGui.GetColorU32(DrBlueActive));
+        var clicked = ImGui.Button(text, new Vector2(width, 30f));
+        ImGui.PopStyleColor(3);
+        return clicked;
+    }
+
+    private static void Section(string title)
+    {
+        ImGui.TextColored(DrBlue, title);
+        ImGui.Separator();
+        ImGui.Spacing();
+    }
+
+    private void Toggle2(string label, bool value, Action<bool> setter, string? tip = null)
+    {
+        var v = value;
+        if (ImGui.Checkbox(label, ref v))
+        {
+            setter(v);
+            plugin.Configuration.Save();
+        }
+        if (tip != null)
+        {
             ImGui.SameLine();
-            HelpMarker("每帧取消对带地天(1240)武士的选中，自动选敌也跳过，避免攻击触发地天反击吃崩破；学者/贤者自动排除（DoT 为主要输出）。");
-            var autoGuard = cfg.AutoGuardSamurai;
-            if (ImGui.Checkbox("自带防御替代护盾", ref autoGuard))
-            {
-                cfg.AutoGuardSamurai = autoGuard;
-                cfg.Save();
-            }
-            ImGui.SameLine();
-            HelpMarker("改用自动防御(29054)；与护盾技能互斥（防御期间用技能会立即结束防御）。");
-            ImGui.Unindent(16f);
+            HelpMarker(tip);
         }
+    }
 
-        ImGui.NewLine();
-        if (ImGui.CollapsingHeader("被拦截的状态 ID"))
-            ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
+    private void DrawProtection(Configuration cfg)
+    {
+        pluginRef = plugin;
+        Section("防护");
+        Toggle2("防击退 / 免位移", cfg.AntiKnockback, v => cfg.AntiKnockback = v, "拦截游戏击退函数，免疫 DK 马桶、战士死斗等吸引/击退位移。");
+        Toggle2("防异常状态", cfg.AntiStatus, v => cfg.AntiStatus = v, "清除眩晕/束缚/沉默/加重/易伤等表内异常；已排除 DoT 与崩破 3202。");
+        Toggle2("仅在 PvP 区域生效", cfg.PvPOnly, v => cfg.PvPOnly = v, "勾选后只在战场/PvP 区域生效。");
+        Toggle2("显示状态指示器", cfg.ShowIndicator, v => cfg.ShowIndicator = v);
+        Toggle2("无摔落伤害", cfg.NoFallDamage, v => cfg.NoFallDamage = v);
+        Toggle2("忽略魅惑/恐惧强制动作", cfg.IgnoreCharmFear, v => cfg.IgnoreCharmFear = v);
+    }
 
-        ImGui.NextColumn();
-
-        // ── 右列：数值参数 ──
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.35f, 1f), "数值参数");
-        ImGui.Separator();
-
-        var speedOn = cfg.SpeedAdjust;
-        if (ImGui.Checkbox("移动速度", ref speedOn))
+    private void DrawAntiSamurai(Configuration cfg)
+    {
+        Section("一键防武士");
+        Toggle2("启用一键防武士", cfg.AntiSamurai, v => cfg.AntiSamurai = v,
+            "标记开地天的武士；吃到崩破(3202)瞬间自动上护盾抵消斩铁剑即死判定。");
+        if (!cfg.AntiSamurai) return;
+        ImGui.Indent(14f);
+        Toggle2("标记地天武士", cfg.MarkDitian, v => cfg.MarkDitian = v);
+        var col = cfg.DitianMarkColor;
+        if (col == null || col.Length < 4) col = new float[] { 1f, 0.42f, 0.08f, 1f };
+        var c4 = new Vector4(col[0], col[1], col[2], col[3]);
+        if (ImGui.ColorEdit4("标记颜色", ref c4))
         {
-            cfg.SpeedAdjust = speedOn && cfg.SpeedAdd > 0f;
+            cfg.DitianMarkColor = new float[] { c4.X, c4.Y, c4.Z, c4.W };
             cfg.Save();
         }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.SpeedHookReady ? "[签名已命中]" : "[签名未命中]");
-        var speedAdd = cfg.SpeedAdd;
-        if (ImGui.SliderFloat("增量##speed", ref speedAdd, 0f, 20f, "%.3f"))
+        Toggle2("地天武士不可选中", cfg.BlockTargetDitian, v => cfg.BlockTargetDitian = v,
+            "每帧取消对带地天(1240)武士的选中并跳过自动选敌；学者/贤者自动排除（DoT 为主要输出）。");
+        Toggle2("自带防御替代护盾", cfg.AutoGuardSamurai, v => cfg.AutoGuardSamurai = v,
+            "改用自动防御(29054)；与护盾技能互斥（防御期间用技能会立即结束防御）。");
+        if (!cfg.AutoGuardSamurai)
         {
-            cfg.SpeedAdd = speedAdd;
-            if (speedAdd > 0f && !cfg.SpeedAdjust) cfg.SpeedAdjust = true;
-            cfg.Save();
+            DrawJobSelector(cfg);
         }
-        if (ImGui.Button("0")) { cfg.SpeedAdd = 0f; cfg.SpeedAdjust = false; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.125")) { cfg.SpeedAdd = 0.125f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.25")) { cfg.SpeedAdd = 0.25f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.35")) { cfg.SpeedAdd = 0.35f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        HelpMarker("在原始移速上叠加固定值。过高会触发 90002 强制断线。");
+        ImGui.Unindent(14f);
+    }
 
-        ImGui.Separator();
+    private void DrawRecovery(Configuration cfg)
+    {
+        Section("自动恢复");
+        Toggle2("自动净化（仅自身）", cfg.AutoPurify, v => cfg.AutoPurify = v,
+            "吃到眩晕/加重/止步/沉默/冻结/自然的奇迹时自动施放净化(29056)，目标恒为自身，2000MP，4s CD。");
+        Toggle2("低血量自动回血（仅自身）", cfg.AutoHeal, v => cfg.AutoHeal = v,
+            "单纯回血：优先职业治疗技能，回退 PvP 自愈(29711)，不使用军用圣灵药。");
+        if (!cfg.AutoHeal) return;
+        ImGui.Indent(14f);
+        var thresh = cfg.AutoHealThreshold;
+        if (ImGui.SliderFloat("恢复血量阈值", ref thresh, 0f, 100f, "%.0f%%"))
+        {
+            cfg.AutoHealThreshold = thresh;
+            cfg.Save();
+        }
+        DrawJobSelector(cfg);
+        ImGui.Unindent(14f);
+    }
 
-        var rangeOn = cfg.ActionRangeExtend;
-        if (ImGui.Checkbox("技能释放距离", ref rangeOn))
-        {
-            cfg.ActionRangeExtend = rangeOn && cfg.ActionRangeAdd > 0f;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.ActionRangeHookReady ? "[签名已命中]" : "[签名未命中]");
-        var rangeAdd = cfg.ActionRangeAdd;
-        if (ImGui.SliderFloat("增量##range", ref rangeAdd, 0f, 20f, "%.1f"))
-        {
-            cfg.ActionRangeAdd = rangeAdd;
-            if (rangeAdd > 0f && !cfg.ActionRangeExtend) cfg.ActionRangeExtend = true;
-            cfg.Save();
-        }
-        if (ImGui.Button("归零")) { cfg.ActionRangeAdd = 0f; cfg.ActionRangeExtend = false; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("2")) { cfg.ActionRangeAdd = 2f; cfg.ActionRangeExtend = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("5")) { cfg.ActionRangeAdd = 5f; cfg.ActionRangeExtend = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("20")) { cfg.ActionRangeAdd = 20f; cfg.ActionRangeExtend = true; cfg.Save(); }
+    private void DrawCombat(Configuration cfg)
+    {
+        Section("战斗增强");
+        Toggle2("自动中断咏唱", cfg.AutoCancelCast, v => cfg.AutoCancelCast = v, "读条目标死亡或消失时自动 CancelCast，200ms 节流。");
+        Toggle2("取消技能后摇（含极限技）", cfg.NoBackswing, v => cfg.NoBackswing = v, "每帧清零 AnimationLock，含 LB。与「三插」互斥。");
+        Toggle2("三插（动画锁 0.15s）", cfg.TripleWeave, v => cfg.TripleWeave = v, "将 AnimationLock 压到 0.15s 实现 GCD 内三插。");
 
-        var radiusOn = cfg.ActorRadiusExtend;
-        if (ImGui.Checkbox("目标判定半径", ref radiusOn))
-        {
-            cfg.ActorRadiusExtend = radiusOn && cfg.ActorRadiusAdd > 0f;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.ActorRadiusHookReady ? "[签名已命中]" : "[签名未命中]");
-        var radiusAdd = cfg.ActorRadiusAdd;
-        if (ImGui.SliderFloat("增量##radius", ref radiusAdd, 0f, 5f, "%.1f"))
-        {
-            cfg.ActorRadiusAdd = radiusAdd;
-            if (radiusAdd > 0f && !cfg.ActorRadiusExtend) cfg.ActorRadiusExtend = true;
-            cfg.Save();
-        }
+        ImGui.Spacing();
+        Section("移动与判定");
+        DrawSliderToggle("移动速度", cfg.SpeedAdjust, v => { cfg.SpeedAdjust = v && cfg.SpeedAdd > 0f; },
+            () => cfg.SpeedAdd, v => { cfg.SpeedAdd = v; if (v > 0f) cfg.SpeedAdjust = true; }, 0f, 20f, "%.3f",
+            ("0", 0f), ("0.125", 0.125f), ("0.25", 0.25f), ("0.35", 0.35f));
+        DrawSliderToggle("技能释放距离", cfg.ActionRangeExtend, v => { cfg.ActionRangeExtend = v && cfg.ActionRangeAdd > 0f; },
+            () => cfg.ActionRangeAdd, v => { cfg.ActionRangeAdd = v; if (v > 0f) cfg.ActionRangeExtend = true; }, 0f, 20f, "%.1f",
+            ("归零", 0f), ("2", 2f), ("5", 5f), ("20", 20f));
+        DrawSliderToggle("目标判定半径", cfg.ActorRadiusExtend, v => { cfg.ActorRadiusExtend = v && cfg.ActorRadiusAdd > 0f; },
+            () => cfg.ActorRadiusAdd, v => { cfg.ActorRadiusAdd = v; if (v > 0f) cfg.ActorRadiusExtend = true; }, 0f, 5f, "%.1f");
 
-        ImGui.Separator();
-
-        var autoSelect = cfg.AutoSelectLowHp;
-        if (ImGui.Checkbox("自动选中血量低的敌方", ref autoSelect))
-        {
-            cfg.AutoSelectLowHp = autoSelect;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        HelpMarker("100ms 节流，仅选敌对且非队友/好友、非空血量，排除 1301/1302/3039 保护状态。");
-        if (autoSelect)
+        ImGui.Spacing();
+        Section("选敌");
+        Toggle2("自动选中血量低的敌方", cfg.AutoSelectLowHp, v => cfg.AutoSelectLowHp = v,
+            "100ms 节流，仅选敌对且非队友/好友、非空血量，排除保护与地天状态。");
+        if (cfg.AutoSelectLowHp)
         {
             var thresh = cfg.AutoSelectHpThreshold * 100f;
             if (ImGui.SliderFloat("血量阈值", ref thresh, 0f, 100f, "%.0f%%"))
@@ -284,57 +215,42 @@ public sealed class ConfigWindow : Window
                 cfg.Save();
             }
         }
-
-        if (cfg.AutoHeal)
-        {
-            ImGui.Separator();
-            ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "低血量自动回血");
-            var thresh = cfg.AutoHealThreshold;
-            if (ImGui.SliderFloat("恢复血量阈值", ref thresh, 0f, 100f, "%.0f%%"))
-            {
-                cfg.AutoHealThreshold = thresh;
-                cfg.Save();
-            }
-            if (cfg.AutoHeal) DrawJobSelector(cfg);
-            var hids = cfg.HealActionIds ?? "";
-            if (ImGui.InputText("治疗技能 ID", ref hids, 256))
-            {
-                cfg.HealActionIds = hids;
-                cfg.Save();
-            }
-            ImGui.SameLine();
-            HelpMarker("选职业后自动填入该职业 PvP 治疗技能；留空则只用 PvP 自愈(29711)，不用军用圣灵药。");
-        }
-
-        if (cfg.AntiSamurai)
-        {
-            ImGui.Separator();
-            ImGui.TextColored(new Vector4(1f, 0.42f, 0.08f, 1f), "一键防武士");
-            if (!cfg.AutoGuardSamurai)
-            {
-                DrawJobSelector(cfg);
-                var ids = cfg.ShieldActionIds ?? "";
-                if (ImGui.InputText("护盾技能 ID", ref ids, 256))
-                {
-                    cfg.ShieldActionIds = ids;
-                    cfg.Save();
-                }
-                ImGui.SameLine();
-                HelpMarker("选职业后自动填入该职业 PvP 血盾技能；如与技能栏不符可直接改 ID（逗号分隔）。");
-            }
-            var col = cfg.DitianMarkColor;
-            if (col == null || col.Length < 4) col = new float[] { 1f, 0.42f, 0.08f, 1f };
-            var c4 = new Vector4(col[0], col[1], col[2], col[3]);
-            if (ImGui.ColorEdit4("地天标记颜色", ref c4))
-            {
-                cfg.DitianMarkColor = new float[] { c4.X, c4.Y, c4.Z, c4.W };
-                cfg.Save();
-            }
-        }
-
-        ImGui.Columns(1);
     }
 
+    private void DrawSliderToggle(string label, bool enabled, Action<bool> setEnabled,
+        Func<float> getVal, Action<float> setVal, float min, float max, string fmt,
+        params (string Text, float Value)[] presets)
+    {
+        var e = enabled;
+        if (ImGui.Checkbox(label, ref e))
+        {
+            setEnabled(e);
+            plugin.Configuration.Save();
+        }
+        var v = getVal();
+        if (ImGui.SliderFloat("##" + label, ref v, min, max, fmt))
+        {
+            setVal(v);
+            plugin.Configuration.Save();
+        }
+        foreach (var (text, val) in presets)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button(text))
+            {
+                setVal(val);
+                plugin.Configuration.Save();
+            }
+        }
+    }
+
+    private void DrawStatusTable(Configuration cfg)
+    {
+        Section("状态表");
+        ImGui.TextWrapped($"当前拦截 {cfg.BlockedStatusIds.Count} 项异常状态（已排除持续掉血 DoT 与崩破 3202）。");
+        if (ImGui.CollapsingHeader("查看全部 ID"))
+            ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
+    }
 
     private void DrawJobSelector(Configuration cfg)
     {
@@ -352,8 +268,7 @@ public sealed class ConfigWindow : Window
     private static void HelpMarker(string text)
     {
         ImGui.TextDisabled("(?)");
-        if (!ImGui.IsItemHovered())
-            return;
+        if (!ImGui.IsItemHovered()) return;
         ImGui.BeginTooltip();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 35f);
         ImGui.TextUnformatted(text);

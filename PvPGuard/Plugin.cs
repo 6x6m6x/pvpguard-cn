@@ -128,6 +128,7 @@ public sealed class Plugin : IDalamudPlugin
     private long lastSelectCheckMs;
     private long lastPurifyMs;
     private long lastShieldMs;
+    private long lastKuzushiSeenMs;
     private long lastHealMs;
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
@@ -289,6 +290,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             foreach (ref var entry in packet->Entries)
             {
+                if (entry.StatusID == 3202) lastKuzushiSeenMs = Environment.TickCount64;
                 if (entry.StatusID != 0 && Configuration.BlockedStatusIds.Contains(entry.StatusID))
                     entry = default;
             }
@@ -631,7 +633,8 @@ public sealed class Plugin : IDalamudPlugin
         if (now - lastShieldMs < 120) return;
         var local = ObjectTable.LocalPlayer;
         if (local == null) return;
-        var hasKuzushi = local.StatusList?.Any(st => st != null && st.StatusId == 3202) ?? false;
+        var hasKuzushi = (local.StatusList?.Any(st => st != null && st.StatusId == 3202) ?? false)
+                         || (now - lastKuzushiSeenMs < 600);
         if (!hasKuzushi) return;
         // Option: auto Guard (29054), mutually exclusive with shield actions.
         if (Configuration.AutoGuardSamurai)

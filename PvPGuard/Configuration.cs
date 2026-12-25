@@ -57,6 +57,9 @@ public class Configuration : IPluginConfiguration
 
     // ---- v1.1.12: standalone auto-purify + one-click anti-samurai ----
     public bool AutoPurify { get; set; } = false;
+    public bool AutoHeal { get; set; } = false;
+    public float AutoHealThreshold { get; set; } = 50f;
+    public string HealActionIds { get; set; } = "";
     public bool AntiSamurai { get; set; } = false;
     public bool MarkDitian { get; set; } = true;
     public bool AutoGuardSamurai { get; set; } = false;

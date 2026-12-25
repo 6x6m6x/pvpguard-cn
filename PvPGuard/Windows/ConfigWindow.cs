@@ -122,7 +122,7 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
         ImGui.SameLine();
-        HelpMarker("解除视距与视角上限，默认 20m / 0.78。" + (plugin.CameraZoomReady ? "" : " [签名未命中]"));
+        HelpMarker("解锁视距上限 9999m、俯仰 -1.569~1.569，小键盘 +/- 调当前视距。当前 " + plugin.CameraDistance.ToString("F1") + "m" + (plugin.CameraZoomReady ? "" : " [签名未命中]"));
 
         ImGui.NewLine();
         if (ImGui.CollapsingHeader("被拦截的状态 ID"))
@@ -259,7 +259,7 @@ public sealed class ConfigWindow : Window
         ImGui.Separator();
 
         var zVal = cfg.CameraZoomValue;
-        if (ImGui.SliderFloat("视距上限", ref zVal, 5f, 50f, "%.1fm"))
+        if (ImGui.SliderFloat("当前视距", ref zVal, 0.5f, 100f, "%.1fm"))
         {
             cfg.CameraZoomValue = zVal;
             cfg.Save();

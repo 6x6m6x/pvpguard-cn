@@ -55,6 +55,14 @@ public class Configuration : IPluginConfiguration
     public float AutoSelectRange { get; set; } = 60f;
     public bool AutoSelectRangeMigrated60 { get; set; } = false;
 
+    // ---- v1.1.12: standalone auto-purify + one-click anti-samurai ----
+    public bool AutoPurify { get; set; } = false;
+    public bool AntiSamurai { get; set; } = false;
+    public bool MarkDitian { get; set; } = true;
+    public bool AutoGuardSamurai { get; set; } = false;
+    public string ShieldActionIds { get; set; } = "";
+    public float[] DitianMarkColor { get; set; } = new float[] { 1f, 0.42f, 0.08f, 1f };
+
 
     // ---- v1.1.5: camera zoom / FOV (OFF by default) ----
     public bool CameraZoomEnabled { get; set; } = false;
@@ -95,7 +103,7 @@ public class Configuration : IPluginConfiguration
             1908,1947,1950,1953,1958,1959,1960,1961,1963,2109,2148,2150,2161,2162,
             2163,2164,2246,2251,2252,2266,2271,2285,2286,2381,2382,2383,2384,2407,
             2408,2518,2538,2539,2540,2541,2573,2656,2658,2824,2910,2936,2953,2961,
-            2973,2974,2975,2983,3007,3021,3022,3023,3024,3055,3057,3134,3165,3202,
+            2973,2974,2975,2983,3007,3021,3022,3023,3024,3055,3057,3134,3165,
             3219,3249,3262,3278,3279,3283,3286,3287,3324,3363,3408,3421,3457,3463,
             3464,3465,3466,3476,3479,3480,3481,3501,3513,3519,3523,3538,3539,3540,
             3541,3547,3549,3552,3624,3625,3629,3694,3697,3698,3699,3700,3701,3702,

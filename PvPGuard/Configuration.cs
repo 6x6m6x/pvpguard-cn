@@ -56,6 +56,8 @@ public class Configuration : IPluginConfiguration
     public bool AutoSelectRangeMigrated60 { get; set; } = false;
 
     // ---- v1.1.12: standalone auto-purify + one-click anti-samurai ----
+    public int BlockedStatusIdsVersion { get; set; } = 0;
+
     public bool AutoPurify { get; set; } = false;
     public bool AutoHeal { get; set; } = false;
     public float AutoHealThreshold { get; set; } = 50f;
@@ -145,8 +147,16 @@ public class Configuration : IPluginConfiguration
             3393,3394,3395,3396,3397,3398,3478,3578,3579,3580,3581,3582,3583,3584,
             3695,3732,4372,5398,5399
         };
-        // 20 = TP Bleed (obsolete mechanic), 21 = HP Boost (a buff, not a debuff).
-        var removed = new List<uint> { 20, 21 };
+        // v1.1.15: old saved configs accumulated DoT + 3202 Kuzushi via merge-only behavior.
+        // Reset once to the current builtin list so bleed and Kuzushi are truly visible again.
+        if (BlockedStatusIdsVersion < 3)
+        {
+            BlockedStatusIds = new List<uint>(builtin);
+            BlockedStatusIdsVersion = 3;
+            Save();
+        }
+        // 20 = TP Bleed (obsolete mechanic), 21 = HP Boost (a buff, not a debuff), 3202 = Kuzushi (needed by AntiSamurai).
+        var removed = new List<uint> { 20, 21, 3202 };
         var merged = new List<uint>();
         foreach (var id in BlockedStatusIds)
             if (!removed.Contains(id) && !merged.Contains(id)) merged.Add(id);

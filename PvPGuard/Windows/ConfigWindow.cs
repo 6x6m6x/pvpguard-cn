@@ -104,6 +104,45 @@ public sealed class ConfigWindow : Window
         ImGui.SameLine();
         HelpMarker("将 AnimationLock 压到 0.15s 实现 GCD 内三插。若已启用 FuckAnimationLock 请二选一。");
 
+        ImGui.Separator();
+
+        var autoPurify = cfg.AutoPurify;
+        if (ImGui.Checkbox("自动净化", ref autoPurify))
+        {
+            cfg.AutoPurify = autoPurify;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        HelpMarker("独立功能：吃到眩晕/加重/止步/沉默/冻结/自然的奇迹时自动施放净化(29056)，一次全解，2000MP，4s CD。");
+
+        var antiSamurai = cfg.AntiSamurai;
+        if (ImGui.Checkbox("一键防武士", ref antiSamurai))
+        {
+            cfg.AntiSamurai = antiSamurai;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        HelpMarker("标记开地天的武士；吃到崩破(3202)瞬间自动上护盾，抵消斩铁剑即死判定。");
+        if (antiSamurai)
+        {
+            ImGui.Indent(16f);
+            var markDitian = cfg.MarkDitian;
+            if (ImGui.Checkbox("标记地天武士", ref markDitian))
+            {
+                cfg.MarkDitian = markDitian;
+                cfg.Save();
+            }
+            var autoGuard = cfg.AutoGuardSamurai;
+            if (ImGui.Checkbox("自带防御替代护盾", ref autoGuard))
+            {
+                cfg.AutoGuardSamurai = autoGuard;
+                cfg.Save();
+            }
+            ImGui.SameLine();
+            HelpMarker("改用自动防御(29054)；与护盾技能互斥（防御期间用技能会立即结束防御）。");
+            ImGui.Unindent(16f);
+        }
+
         ImGui.NewLine();
         if (ImGui.CollapsingHeader("被拦截的状态 ID"))
             ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
@@ -202,6 +241,32 @@ public sealed class ConfigWindow : Window
             if (ImGui.SliderFloat("选敌距离", ref range, 5f, 100f, "%.0fm"))
             {
                 cfg.AutoSelectRange = range;
+                cfg.Save();
+            }
+        }
+
+        if (cfg.AntiSamurai)
+        {
+            ImGui.Separator();
+            ImGui.TextColored(new Vector4(1f, 0.42f, 0.08f, 1f), "一键防武士");
+            if (!cfg.AutoGuardSamurai)
+            {
+                var ids = cfg.ShieldActionIds ?? "";
+                if (ImGui.InputText("护盾技能 ID", ref ids, 256))
+                {
+                    cfg.ShieldActionIds = ids;
+                    cfg.Save();
+                }
+                ImGui.SameLine();
+                HelpMarker("填本职业可上血盾的 PvP 技能 ID，逗号分隔，按优先级从左到右尝试。留空则不自动施放。");
+                ImGui.TextDisabled("例：29067 圣盾阵 / 29232 鼓舞激励之策 / 29243 吉星相位 / 29093 至黑之夜 / 29536 明镜止水");
+            }
+            var col = cfg.DitianMarkColor;
+            if (col == null || col.Length < 4) col = new float[] { 1f, 0.42f, 0.08f, 1f };
+            var c4 = new Vector4(col[0], col[1], col[2], col[3]);
+            if (ImGui.ColorEdit4("地天标记颜色", ref c4))
+            {
+                cfg.DitianMarkColor = new float[] { c4.X, c4.Y, c4.Z, c4.W };
                 cfg.Save();
             }
         }

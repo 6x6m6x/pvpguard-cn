@@ -9,27 +9,22 @@ public sealed class ConfigWindow : Window
 {
     private readonly Plugin plugin;
 
-    public ConfigWindow(Plugin plugin) : base("状态辅助", ImGuiWindowFlags.AlwaysAutoResize)
+    public ConfigWindow(Plugin plugin) : base("状态辅助")
     {
         this.plugin = plugin;
-        Size = new Vector2(720, 0);
-        SizeCondition = ImGuiCond.FirstUseEver;
+        Size = new Vector2(780, 540);
+        SizeCondition = ImGuiCond.Always;
     }
 
     public override void Draw()
     {
         var cfg = plugin.Configuration;
 
-        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "状态辅助 — 战场防护与调节");
-        ImGui.Separator();
-        ImGui.TextWrapped("命令 /statushelper 打开本窗口；on|off 防护；cast|backswing|triple|select 切换增强；speed|range|radius <值>；enh-off 全关增强。");
-        ImGui.NewLine();
-
         ImGui.Columns(2, "statushelper_cfg", false);
-        ImGui.SetColumnWidth(0, 235f);
+        ImGui.SetColumnWidth(0, 250f);
 
-        // ── 左列：防护 ──
-        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "防护");
+        // ── 左列：功能开关 ──
+        ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "功能开关");
         ImGui.Separator();
 
         var antiKb = cfg.AntiKnockback;
@@ -80,82 +75,6 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
 
-        ImGui.NewLine();
-        ImGui.Text("被拦截的状态 ID：");
-        ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
-
-        ImGui.NextColumn();
-
-        // ── 右列：调节与增强 ──
-        ImGui.TextColored(new Vector4(1f, 0.75f, 0.35f, 1f), "调节与增强（默认全关）");
-        ImGui.Separator();
-
-        var speedOn = cfg.SpeedAdjust;
-        if (ImGui.Checkbox("调节移动速度", ref speedOn))
-        {
-            cfg.SpeedAdjust = speedOn && cfg.SpeedAdd > 0f;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.SpeedHookReady ? "[签名已命中]" : "[签名未命中]");
-        var speedAdd = cfg.SpeedAdd;
-        if (ImGui.SliderFloat("移速增量", ref speedAdd, 0f, 20f, "%.3f"))
-        {
-            cfg.SpeedAdd = speedAdd;
-            if (speedAdd > 0f && !cfg.SpeedAdjust) cfg.SpeedAdjust = true;
-            cfg.Save();
-        }
-        if (ImGui.Button("0")) { cfg.SpeedAdd = 0f; cfg.SpeedAdjust = false; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.125")) { cfg.SpeedAdd = 0.125f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.25")) { cfg.SpeedAdd = 0.25f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("0.35")) { cfg.SpeedAdd = 0.35f; cfg.SpeedAdjust = true; cfg.Save(); }
-        ImGui.SameLine();
-        HelpMarker("在原始移速上叠加固定值。过高会触发 90002 强制断线。");
-
-        ImGui.Separator();
-
-        var rangeOn = cfg.ActionRangeExtend;
-        if (ImGui.Checkbox("技能释放距离加长（长臂猿）", ref rangeOn))
-        {
-            cfg.ActionRangeExtend = rangeOn && cfg.ActionRangeAdd > 0f;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.ActionRangeHookReady ? "[签名已命中]" : "[签名未命中]");
-        var rangeAdd = cfg.ActionRangeAdd;
-        if (ImGui.SliderFloat("距离增量", ref rangeAdd, 0f, 20f, "%.1f"))
-        {
-            cfg.ActionRangeAdd = rangeAdd;
-            if (rangeAdd > 0f && !cfg.ActionRangeExtend) cfg.ActionRangeExtend = true;
-            cfg.Save();
-        }
-        if (ImGui.Button("归零")) { cfg.ActionRangeAdd = 0f; cfg.ActionRangeExtend = false; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("2")) { cfg.ActionRangeAdd = 2f; cfg.ActionRangeExtend = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("5")) { cfg.ActionRangeAdd = 5f; cfg.ActionRangeExtend = true; cfg.Save(); }
-        ImGui.SameLine();
-        if (ImGui.Button("20")) { cfg.ActionRangeAdd = 20f; cfg.ActionRangeExtend = true; cfg.Save(); }
-
-        var radiusOn = cfg.ActorRadiusExtend;
-        if (ImGui.Checkbox("目标判定半径加长", ref radiusOn))
-        {
-            cfg.ActorRadiusExtend = radiusOn && cfg.ActorRadiusAdd > 0f;
-            cfg.Save();
-        }
-        ImGui.SameLine();
-        ImGui.TextDisabled(plugin.ActorRadiusHookReady ? "[签名已命中]" : "[签名未命中]");
-        var radiusAdd = cfg.ActorRadiusAdd;
-        if (ImGui.SliderFloat("半径增量", ref radiusAdd, 0f, 5f, "%.1f"))
-        {
-            cfg.ActorRadiusAdd = radiusAdd;
-            if (radiusAdd > 0f && !cfg.ActorRadiusExtend) cfg.ActorRadiusExtend = true;
-            cfg.Save();
-        }
-
         ImGui.Separator();
 
         var autoCancel = cfg.AutoCancelCast;
@@ -185,6 +104,84 @@ public sealed class ConfigWindow : Window
         ImGui.SameLine();
         HelpMarker("将 AnimationLock 压到 0.15s 实现 GCD 内三插。若已启用 FuckAnimationLock 请二选一。");
 
+        ImGui.NewLine();
+        if (ImGui.CollapsingHeader("被拦截的状态 ID"))
+            ImGui.TextWrapped(string.Join(", ", cfg.BlockedStatusIds));
+
+        ImGui.NextColumn();
+
+        // ── 右列：数值参数 ──
+        ImGui.TextColored(new Vector4(1f, 0.75f, 0.35f, 1f), "数值参数");
+        ImGui.Separator();
+
+        var speedOn = cfg.SpeedAdjust;
+        if (ImGui.Checkbox("移动速度", ref speedOn))
+        {
+            cfg.SpeedAdjust = speedOn && cfg.SpeedAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.SpeedHookReady ? "[签名已命中]" : "[签名未命中]");
+        var speedAdd = cfg.SpeedAdd;
+        if (ImGui.SliderFloat("增量##speed", ref speedAdd, 0f, 20f, "%.3f"))
+        {
+            cfg.SpeedAdd = speedAdd;
+            if (speedAdd > 0f && !cfg.SpeedAdjust) cfg.SpeedAdjust = true;
+            cfg.Save();
+        }
+        if (ImGui.Button("0")) { cfg.SpeedAdd = 0f; cfg.SpeedAdjust = false; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.125")) { cfg.SpeedAdd = 0.125f; cfg.SpeedAdjust = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.25")) { cfg.SpeedAdd = 0.25f; cfg.SpeedAdjust = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("0.35")) { cfg.SpeedAdd = 0.35f; cfg.SpeedAdjust = true; cfg.Save(); }
+        ImGui.SameLine();
+        HelpMarker("在原始移速上叠加固定值。过高会触发 90002 强制断线。");
+
+        ImGui.Separator();
+
+        var rangeOn = cfg.ActionRangeExtend;
+        if (ImGui.Checkbox("技能释放距离", ref rangeOn))
+        {
+            cfg.ActionRangeExtend = rangeOn && cfg.ActionRangeAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.ActionRangeHookReady ? "[签名已命中]" : "[签名未命中]");
+        var rangeAdd = cfg.ActionRangeAdd;
+        if (ImGui.SliderFloat("增量##range", ref rangeAdd, 0f, 20f, "%.1f"))
+        {
+            cfg.ActionRangeAdd = rangeAdd;
+            if (rangeAdd > 0f && !cfg.ActionRangeExtend) cfg.ActionRangeExtend = true;
+            cfg.Save();
+        }
+        if (ImGui.Button("归零")) { cfg.ActionRangeAdd = 0f; cfg.ActionRangeExtend = false; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("2")) { cfg.ActionRangeAdd = 2f; cfg.ActionRangeExtend = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("5")) { cfg.ActionRangeAdd = 5f; cfg.ActionRangeExtend = true; cfg.Save(); }
+        ImGui.SameLine();
+        if (ImGui.Button("20")) { cfg.ActionRangeAdd = 20f; cfg.ActionRangeExtend = true; cfg.Save(); }
+
+        var radiusOn = cfg.ActorRadiusExtend;
+        if (ImGui.Checkbox("目标判定半径", ref radiusOn))
+        {
+            cfg.ActorRadiusExtend = radiusOn && cfg.ActorRadiusAdd > 0f;
+            cfg.Save();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(plugin.ActorRadiusHookReady ? "[签名已命中]" : "[签名未命中]");
+        var radiusAdd = cfg.ActorRadiusAdd;
+        if (ImGui.SliderFloat("增量##radius", ref radiusAdd, 0f, 5f, "%.1f"))
+        {
+            cfg.ActorRadiusAdd = radiusAdd;
+            if (radiusAdd > 0f && !cfg.ActorRadiusExtend) cfg.ActorRadiusExtend = true;
+            cfg.Save();
+        }
+
+        ImGui.Separator();
+
         var autoSelect = cfg.AutoSelectLowHp;
         if (ImGui.Checkbox("自动选中血量低的敌方", ref autoSelect))
         {
@@ -208,9 +205,6 @@ public sealed class ConfigWindow : Window
                 cfg.Save();
             }
         }
-
-        ImGui.NewLine();
-        ImGui.TextColored(new Vector4(1f, 0.6f, 0.3f, 1f), "注意：本插件修改游戏内存行为，属灰色地带，账号风险自负。");
 
         ImGui.Columns(1);
     }

@@ -16,6 +16,7 @@ using Dalamud.Plugin.Services;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -95,6 +96,10 @@ public sealed class Plugin : IDalamudPlugin
     private delegate float ActorRadiusDelegate(nint actor, byte a2);
     private Hook<ActorRadiusDelegate>? actorRadiusHook;
 
+    // v1.1.2: server-driven action-effect lock override (mirrors DailyRoutines AutoAdjustAnimationLock).
+    private unsafe delegate void ReceiveActionEffectDelegate(uint sourceID, Character* casterPtr, Vector3* targetPos, nint a4, nint a5, nint a6);
+    private Hook<ReceiveActionEffectDelegate>? receiveActionEffectHook;
+
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
         "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
@@ -106,8 +111,6 @@ public sealed class Plugin : IDalamudPlugin
     // Must be re-scanned against the running ffxiv_dx11.exe before enabling.
     private const string SpeedSignature =
         "40 ?? 48 ?? ?? ?? 48 ?? ?? 48 ?? ?? ?? 48 ?? ?? FF 90 ?? ?? ?? ?? 48 ?? ?? 75 ?? F3 ?? ?? ?? ?? ?? ?? ??";
-    private const string ActionRangeSignature =
-        "48 89 5C 24 ?? 57 48 ?? ?? ?? 48 ?? ?? ?? ?? ?? ?? 8B ?? 0F 29 74 24 20";
     private const string ActorRadiusCallSignature =
         "E8 ?? ?? ?? ?? F3 ?? ?? ?? ?? ?? ?? ?? F3 ?? ?? ?? F3 ?? ?? ?? 0F ?? ?? F3 0F 11 83 ?? ?? ?? ??";
 
@@ -203,7 +206,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             actionRangeHook = Interop.HookFromAddress<ActionRangeDelegate>(
-                SigScanner.ScanText(ActionRangeSignature), ActionRangeDetour);
+                (nint)ActionManager.MemberFunctionPointers.GetActionRange, ActionRangeDetour);
             actionRangeHook.Enable();
             ActionRangeHookReady = true;
         }
@@ -224,6 +227,17 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex)
         {
             Log.Warning(ex, "ActorRadius hook unavailable (legacy signature needs CN client re-scan).");
+        }
+
+        try
+        {
+            receiveActionEffectHook = Interop.HookFromAddress<ReceiveActionEffectDelegate>(
+                (nint)ActionEffectHandler.Addresses.Receive.Value, ReceiveActionEffectDetour);
+            receiveActionEffectHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "ReceiveActionEffect hook unavailable; LB animation-lock override disabled.");
         }
 
         Framework.Update += OnFrameworkUpdate;
@@ -302,6 +316,24 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.ActorRadiusExtend || Configuration.ActorRadiusAdd <= 0f || !ShouldProtect())
             return original;
         return MathF.Max(original + Configuration.ActorRadiusAdd, 0f);
+    }
+
+    private unsafe void ReceiveActionEffectDetour(uint sourceID, Character* casterPtr, Vector3* targetPos, nint a4, nint a5, nint a6)
+    {
+        receiveActionEffectHook!.Original(sourceID, casterPtr, targetPos, a4, a5, a6);
+        if ((!Configuration.NoBackswing && !Configuration.TripleWeave) || !ShouldProtect() ||
+            ObjectTable.LocalPlayer is not { } local || casterPtr == null || casterPtr->EntityId != local.EntityId)
+            return;
+        try
+        {
+            var am = ActionManager.Instance();
+            if (am == null) return;
+            if (Configuration.NoBackswing)
+                am->AnimationLock = 0f;
+            else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
+                am->AnimationLock = 0.15f;
+        }
+        catch (Exception ex) { Log.Debug(ex, "ReceiveActionEffect lock override skipped."); }
     }
 
     private bool ShouldProtect()
@@ -507,6 +539,7 @@ public sealed class Plugin : IDalamudPlugin
         speedHook?.Dispose();
         actionRangeHook?.Dispose();
         actorRadiusHook?.Dispose();
+        receiveActionEffectHook?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

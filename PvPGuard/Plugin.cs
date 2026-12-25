@@ -45,12 +45,15 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; } = null!;
     private IndicatorWindow IndicatorWindow { get; init; } = null!;
     private FrontlineRadar? frontlineRadar;
+    private CameraZoom? cameraZoom;
+    private long receiveActionEffectHits;
 
     // Hook availability flags for the settings UI.
     public bool SpeedHookReady { get; private set; }
     public bool ActionRangeHookReady { get; private set; }
     public bool ActorRadiusHookReady { get; private set; }
     public bool FrontlineRadarReady => frontlineRadar?.Ready ?? false;
+    public bool CameraZoomReady => cameraZoom?.Ready ?? false;
 
     // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
     private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
@@ -248,6 +251,8 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update += OnFrameworkUpdate;
         try { frontlineRadar = new FrontlineRadar(this); }
         catch (Exception ex) { Log.Warning(ex, "Frontline radar init failed."); }
+        try { cameraZoom = new CameraZoom(); }
+        catch (Exception ex) { Log.Warning(ex, "CameraZoom init failed."); }
     }
 
     private byte KnockbackDetour(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6)
@@ -328,6 +333,8 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void ReceiveActionEffectDetour(uint sourceID, Character* casterPtr, Vector3* targetPos, nint a4, nint a5, nint a6)
     {
         receiveActionEffectHook!.Original(sourceID, casterPtr, targetPos, a4, a5, a6);
+        if (++receiveActionEffectHits % 100 == 0)
+            Log.Debug("ReceiveActionEffect hits=" + receiveActionEffectHits);
         if ((!Configuration.NoBackswing && !Configuration.TripleWeave) || !ShouldProtect() ||
             ObjectTable.LocalPlayer is not { } local || casterPtr == null || casterPtr->EntityId != local.EntityId)
             return;
@@ -336,7 +343,7 @@ public sealed class Plugin : IDalamudPlugin
             var am = ActionManager.Instance();
             if (am == null) return;
             if (Configuration.NoBackswing)
-                am->AnimationLock = 0f;
+                am->AnimationLock = MathF.Min(am->AnimationLock, 0.25f);
             else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
                 am->AnimationLock = 0.15f;
         }
@@ -353,6 +360,8 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        if (Configuration.CameraZoomEnabled && cameraZoom != null)
+            cameraZoom.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue);
         if (ShouldProtect())
             RunCombatEnhancements();
         if (!Configuration.AntiStatus || !ShouldProtect()) return;
@@ -423,7 +432,7 @@ public sealed class Plugin : IDalamudPlugin
                 if (am != null && am->AnimationLock > 0f)
                 {
                     if (Configuration.NoBackswing)
-                        am->AnimationLock = 0f;
+                        am->AnimationLock = MathF.Min(am->AnimationLock, 0.25f);
                     else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
                         am->AnimationLock = 0.15f;
                 }
@@ -548,6 +557,7 @@ public sealed class Plugin : IDalamudPlugin
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
         frontlineRadar?.Dispose();
+        cameraZoom?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

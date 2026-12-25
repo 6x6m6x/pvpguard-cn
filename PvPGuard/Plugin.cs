@@ -484,6 +484,7 @@ public sealed class Plugin : IDalamudPlugin
                     if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue; // never pick empty/dead
                     if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
                     if (Configuration.AntiSamurai && Configuration.BlockTargetDitian &&
+                        local.ClassJob.Id is not (28 or 40) &&
                         bc.StatusList.Any(st => st.StatusId == 1240)) continue;
                     var go = (Character*)bc.Address;
                     if (go == null) continue;
@@ -633,7 +634,9 @@ public sealed class Plugin : IDalamudPlugin
         if (!Configuration.AntiSamurai) return;
         var now = Environment.TickCount64;
         // Keep Chiten samurai untargetable so no attack can trigger Kuzushi.
-        if (Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
+        // SCH (28) / SGE (40) rely on DoT damage; keep Chiten samurai targetable for them.
+        var isDotJob = local.ClassJob.Id is 28 or 40;
+        if (!isDotJob && Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
         {
             if (cur.StatusList?.Any(st => st != null && st.StatusId == 1240) ?? false)
                 TargetManager.Target = null;

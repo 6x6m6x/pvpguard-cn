@@ -34,6 +34,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IGui Gui { get; private set; } = null!;
 
     private const string CommandName = "/statushelper";
 
@@ -41,11 +43,13 @@ public sealed class Plugin : IDalamudPlugin
     public readonly WindowSystem WindowSystem = new("StatusHelper");
     private ConfigWindow ConfigWindow { get; init; } = null!;
     private IndicatorWindow IndicatorWindow { get; init; } = null!;
+    private FrontlineRadar? frontlineRadar;
 
     // Hook availability flags for the settings UI.
     public bool SpeedHookReady { get; private set; }
     public bool ActionRangeHookReady { get; private set; }
     public bool ActorRadiusHookReady { get; private set; }
+    public bool FrontlineRadarReady => frontlineRadar?.Ready ?? false;
 
     // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
     private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
@@ -241,6 +245,8 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Framework.Update += OnFrameworkUpdate;
+        try { frontlineRadar = new FrontlineRadar(this); }
+        catch (Exception ex) { Log.Warning(ex, "Frontline radar init failed."); }
     }
 
     private byte KnockbackDetour(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6)
@@ -540,6 +546,7 @@ public sealed class Plugin : IDalamudPlugin
         actionRangeHook?.Dispose();
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
+        frontlineRadar?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

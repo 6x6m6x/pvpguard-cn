@@ -47,6 +47,10 @@ public sealed class Plugin : IDalamudPlugin
     private FrontlineRadar? frontlineRadar;
     private CameraZoom? cameraZoom;
     private long receiveActionEffectHits;
+    private long lastZoomKeyMs;
+    private bool lastNumPlus, lastNumMinus;
+
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
 
     // Hook availability flags for the settings UI.
     public bool SpeedHookReady { get; private set; }
@@ -360,6 +364,7 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        ApplyZoomHotkey();
         if (Configuration.CameraZoomEnabled && cameraZoom != null)
             cameraZoom.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue);
         if (ShouldProtect())
@@ -389,6 +394,24 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Debug(ex, "Frame status scrub skipped.");
         }
+    }
+
+    private void ApplyZoomHotkey()
+    {
+        var plus = (GetAsyncKeyState(0x6B) & 0x8000) != 0;  // NumPad +
+        var minus = (GetAsyncKeyState(0x6D) & 0x8000) != 0; // NumPad -
+        var now = Environment.TickCount64;
+        if ((plus && !lastNumPlus || minus && !lastNumMinus) && now - lastZoomKeyMs >= 100)
+        {
+            lastZoomKeyMs = now;
+            var delta = plus ? 1f : -1f;
+            Configuration.CameraZoomValue = Math.Clamp(Configuration.CameraZoomValue + delta, 5f, 50f);
+            Configuration.CameraZoomEnabled = true;
+            cameraZoom?.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue, true);
+            Configuration.Save();
+        }
+        lastNumPlus = plus;
+        lastNumMinus = minus;
     }
 
     private unsafe void RunCombatEnhancements()

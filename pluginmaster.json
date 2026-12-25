@@ -1,14 +1,14 @@
 [
   {
-    "Author": "CloudFlash",
-    "Name": "PvPGuard",
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.1.0",
-    "Description": "Anti-knockback and anti-status-effect plugin for FFXIV CN (Dalamud Soil). Includes an in-game settings UI.",
-    "Punchline": "战场防护：防击退 / 防异常状态",
+    "AssemblyVersion": "1.1.2.0",
+    "Description": "自用，不能保证对别人生效",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.1 静默双列版：功能开关 / 数值参数 分类，固定双列宽度，状态 ID 折叠",
+    "Changelog": "1.1.2 静默双列版：ReceiveActionEffect 覆盖动画锁（含 LB），GetActionRange 改用客户端结构体指针；更新插件名称与简介",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798217601",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1111.zip"
+    "LastUpdate": "1798219133",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1112.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1112.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1112.zip"
   }
 ]

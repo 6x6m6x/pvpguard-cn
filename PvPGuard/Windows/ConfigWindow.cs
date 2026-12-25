@@ -234,10 +234,10 @@ public sealed class ConfigWindow : Window
         if (ImGui.Checkbox("显示职业缩写", ref showJob)) { cfg.FrontlineShowJob = showJob; cfg.Save(); }
         var jobFilter = cfg.FrontlineJobFilterEnabled;
         if (ImGui.Checkbox("仅显示特定职业", ref jobFilter)) { cfg.FrontlineJobFilterEnabled = jobFilter; cfg.Save(); }
-        var range = cfg.FrontlineRadarRange;
-        if (ImGui.SliderFloat("雷达范围", ref range, 10f, 100f, "%.0fm"))
+        var radarRange = cfg.FrontlineRadarRange;
+        if (ImGui.SliderFloat("雷达范围", ref radarRange, 10f, 100f, "%.0fm"))
         {
-            cfg.FrontlineRadarRange = range;
+            cfg.FrontlineRadarRange = radarRange;
             cfg.Save();
         }
         if (ImGui.CollapsingHeader("选择职业"))

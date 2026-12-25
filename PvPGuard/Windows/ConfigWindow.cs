@@ -122,7 +122,6 @@ public sealed class ConfigWindow : Window
 
     private void DrawProtection(Configuration cfg)
     {
-        pluginRef = plugin;
         Section("防护");
         Toggle2("防击退 / 免位移", cfg.AntiKnockback, v => cfg.AntiKnockback = v, "拦截游戏击退函数，免疫 DK 马桶、战士死斗等吸引/击退位移。");
         Toggle2("防异常状态", cfg.AntiStatus, v => cfg.AntiStatus = v, "清除眩晕/束缚/沉默/加重/易伤等表内异常；已排除 DoT 与崩破 3202。");

@@ -1,9 +1,10 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace PvPGuard;
@@ -30,8 +31,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
         dots.Clear();
         var cfg = plugin.Configuration;
         if (!cfg.NativeMapOverlayEnabled) return;
-        if (Plugin.ClientState.LocalPlayer is not { } local || !Plugin.ClientState.IsPvP) return;
-        if (Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51]) return;
+        if (Plugin.ObjectTable.LocalPlayer is not { } local || !Plugin.ClientState.IsPvP) return;
 
         foreach (var obj in Plugin.ObjectTable)
         {
@@ -61,7 +61,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
 
     private void DrawNaviMap()
     {
-        var addon = (AddonNaviMap*)Plugin.GameGui.GetAddonByName("_NaviMap", 1);
+        var addon = (AddonNaviMap*)Plugin.GameGui.GetAddonByName("_NaviMap", 1).Address;
         if (addon == null || !addon->IsVisible || addon->NaviMap.PlayerPin == null) return;
         ref var map = ref addon->NaviMap;
         var scaling = map.MarkerPositionScaling * map.MarkerRadiusScale;
@@ -98,7 +98,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
         var node = ptr->AtkResNode;
         if (ptr->Component->UldManager.NodeListCount < 233) return;
         var territory = Plugin.ClientState.TerritoryType;
-        var sf = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()?.GetRow(territory).Map.Value.SizeFactor ?? 100f;
+        var sf = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()?.GetRow(territory).Map.Value.SizeFactor ?? 100u;
         var scale = mapScale * sf / 100f * uiScale;
         var me = new Vector2(localPos.X, localPos.Z);
         var vp = ImGui.GetMainViewport().Pos;

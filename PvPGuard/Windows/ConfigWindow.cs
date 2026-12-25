@@ -68,19 +68,19 @@ public sealed class ConfigWindow : Window
         ImGui.BeginChild("DRSidebar", new Vector2(188f, 0f), false, ImGuiWindowFlags.NoScrollbar);
         {
             ImGui.Dummy(new Vector2(1f, 18f));
+            var startX = ImGui.GetCursorPosX();
+            var availW = ImGui.GetContentRegionAvail().X;
             var title = "懒羊羊插件";
-            ImGui.SetCursorPosX(Math.Max(8f, (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(title).X) / 2f));
+            ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(title).X) / 2f);
             ImGui.TextColored(DrBlue, title);
-            var ver = "[1.1.18]";
-            ImGui.SetCursorPosX(Math.Max(8f, (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(ver).X) / 2f));
+            var ver = "[1.1.19]";
+            ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(ver).X) / 2f);
             ImGui.TextDisabled(ver);
             ImGui.Dummy(new Vector2(1f, 14f));
 
-            var btnW = ImGui.GetContentRegionAvail().X - 16f;
-            ImGui.SetCursorPosX(8f);
             for (var i = 0; i < Tabs.Length; i++)
             {
-                if (DrawNavButton(Tabs[i], selectedTab == i, btnW))
+                if (DrawNavButton(Tabs[i], selectedTab == i, ImGui.GetContentRegionAvail().X))
                     selectedTab = i;
                 ImGui.Spacing();
             }
@@ -90,7 +90,7 @@ public sealed class ConfigWindow : Window
 
     private static bool DrawNavButton(string text, bool selected, float width)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, selected ? ImGui.GetColorU32(DrBlue) : ImGui.GetColorU32(ImGuiCol.ChildBg));
+        ImGui.PushStyleColor(ImGuiCol.Button, selected ? ImGui.GetColorU32(DrBlue) : ImGui.GetColorU32(ImGuiCol.FrameBg));
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGui.GetColorU32(DrBlueHover));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGui.GetColorU32(DrBlueActive));
         var clicked = ImGui.Button(text, new Vector2(width, 30f));

@@ -29,12 +29,17 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
 
-    private const string CommandName = "/pvpguard";
+    private const string CommandName = "/statushelper";
 
     public Configuration Configuration { get; init; } = null!;
-    public readonly WindowSystem WindowSystem = new("PvPGuard");
+    public readonly WindowSystem WindowSystem = new("StatusHelper");
     private ConfigWindow ConfigWindow { get; init; } = null!;
     private IndicatorWindow IndicatorWindow { get; init; } = null!;
+
+    // Hook availability flags for the settings UI.
+    public bool SpeedHookReady { get; private set; }
+    public bool ActionRangeHookReady { get; private set; }
+    public bool ActorRadiusHookReady { get; private set; }
 
     // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
     private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
@@ -75,12 +80,31 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe delegate nint ForcedActionDelegate(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6);
     private Hook<ForcedActionDelegate>? forcedActionHook;
 
+    // v1.0.9 optional tuning hooks (ported from FFxivFuckGreenPlayer / Siren_Lite, signatures are legacy).
+    private delegate float SpeedDelegate(nint actor);
+    private Hook<SpeedDelegate>? speedHook;
+
+    private delegate float ActionRangeDelegate(uint actionId);
+    private Hook<ActionRangeDelegate>? actionRangeHook;
+
+    private delegate float ActorRadiusDelegate(nint actor, byte a2);
+    private Hook<ActorRadiusDelegate>? actorRadiusHook;
+
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
         "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
     private const string StatusPacketSignature = "48 8B C4 44 88 48 ?? 55 57";
     private const string NoFallSignature = "E8 ?? ?? ?? ?? 85 ?? 78 ?? 48 ?? ?? ?? ?? ?? ?? 4C ?? ?? ?? ?? ?? ?? 44";
     private const string ForcedActionSignature = "E8 ?? ?? ?? ?? B0 ?? C7 43 ?? ?? ?? ?? ?? EB ??";
+
+    // Legacy AOB signatures from FFxivFuckGreenPlayer (gui/hacks.py). NOT verified on CN 7.59.
+    // Must be re-scanned against the running ffxiv_dx11.exe before enabling.
+    private const string SpeedSignature =
+        "40 ?? 48 ?? ?? ?? 48 ?? ?? 48 ?? ?? ?? 48 ?? ?? FF 90 ?? ?? ?? ?? 48 ?? ?? 75 ?? F3 ?? ?? ?? ?? ?? ?? ??";
+    private const string ActionRangeSignature =
+        "48 89 5C 24 ?? 57 48 ?? ?? ?? 48 ?? ?? ?? ?? ?? ?? 8B ?? 0F 29 74 24 20";
+    private const string ActorRadiusCallSignature =
+        "E8 ?? ?? ?? ?? F3 ?? ?? ?? ?? ?? ?? ?? F3 ?? ?? ?? F3 ?? ?? ?? 0F ?? ?? F3 0F 11 83 ?? ?? ?? ??";
 
     private bool lastInPvp;
 
@@ -97,8 +121,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new Dalamud.Game.Command.CommandInfo(OnCommand)
         {
-            HelpMessage = "Open PvPGuard settings (anti-knockback / anti-status).",
-            ShowInHelp = true,
+            HelpMessage = "",
+            ShowInHelp = false,
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
@@ -157,6 +181,44 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Forced-action hook unavailable.");
         }
 
+        // --- v1.0.9 optional tuning hooks: independently guarded, never break existing protection ---
+        try
+        {
+            speedHook = Interop.HookFromAddress<SpeedDelegate>(SigScanner.ScanText(SpeedSignature), SpeedDetour);
+            speedHook.Enable();
+            SpeedHookReady = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Speed hook unavailable (legacy signature needs CN client re-scan).");
+        }
+
+        try
+        {
+            actionRangeHook = Interop.HookFromAddress<ActionRangeDelegate>(
+                SigScanner.ScanText(ActionRangeSignature), ActionRangeDetour);
+            actionRangeHook.Enable();
+            ActionRangeHookReady = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "ActionRange hook unavailable (legacy signature needs CN client re-scan).");
+        }
+
+        try
+        {
+            var callSite = SigScanner.ScanText(ActorRadiusCallSignature);
+            var rel = Marshal.ReadInt32(callSite + 1);
+            var target = callSite + 5 + rel;
+            actorRadiusHook = Interop.HookFromAddress<ActorRadiusDelegate>(target, ActorRadiusDetour);
+            actorRadiusHook.Enable();
+            ActorRadiusHookReady = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "ActorRadius hook unavailable (legacy signature needs CN client re-scan).");
+        }
+
         Framework.Update += OnFrameworkUpdate;
     }
 
@@ -211,6 +273,30 @@ public sealed class Plugin : IDalamudPlugin
         return forcedActionHook!.Original(gameObject, x, y, z, arg5, arg6);
     }
 
+    private float SpeedDetour(nint actor)
+    {
+        var original = speedHook!.Original(actor);
+        if (!Configuration.SpeedAdjust || Configuration.SpeedAdd <= 0f || !ShouldProtect())
+            return original;
+        return original + Configuration.SpeedAdd;
+    }
+
+    private float ActionRangeDetour(uint actionId)
+    {
+        var original = actionRangeHook!.Original(actionId);
+        if (!Configuration.ActionRangeExtend || Configuration.ActionRangeAdd <= 0f || !ShouldProtect())
+            return original;
+        return original + Configuration.ActionRangeAdd;
+    }
+
+    private float ActorRadiusDetour(nint actor, byte a2)
+    {
+        var original = actorRadiusHook!.Original(actor, a2);
+        if (!Configuration.ActorRadiusExtend || Configuration.ActorRadiusAdd <= 0f || !ShouldProtect())
+            return original;
+        return MathF.Max(original + Configuration.ActorRadiusAdd, 0f);
+    }
+
     private bool ShouldProtect()
     {
         if (!Configuration.PvPOnly)
@@ -250,19 +336,54 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        if (args.Trim().Equals("on", StringComparison.OrdinalIgnoreCase))
+        var parts = args.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) { OpenConfig(); return; }
+
+        switch (parts[0].ToLowerInvariant())
         {
-            Configuration.AntiKnockback = true;
-            Configuration.AntiStatus = true;
-            Configuration.Save();
-            return;
-        }
-        if (args.Trim().Equals("off", StringComparison.OrdinalIgnoreCase))
-        {
-            Configuration.AntiKnockback = false;
-            Configuration.AntiStatus = false;
-            Configuration.Save();
-            return;
+            case "on":
+                Configuration.AntiKnockback = true;
+                Configuration.AntiStatus = true;
+                Configuration.Save();
+                return;
+            case "off":
+                Configuration.AntiKnockback = false;
+                Configuration.AntiStatus = false;
+                Configuration.Save();
+                return;
+            case "enh-off":
+                Configuration.SpeedAdjust = false;
+                Configuration.SpeedAdd = 0f;
+                Configuration.ActionRangeExtend = false;
+                Configuration.ActionRangeAdd = 0f;
+                Configuration.ActorRadiusExtend = false;
+                Configuration.ActorRadiusAdd = 0f;
+                Configuration.Save();
+                return;
+            case "speed":
+            case "range":
+            case "radius":
+                if (parts.Length >= 2 && float.TryParse(parts[1], out var v) && v >= 0f)
+                {
+                    var clamped = MathF.Min(v, parts[0].ToLowerInvariant() == "radius" ? 5f : 20f);
+                    switch (parts[0].ToLowerInvariant())
+                    {
+                        case "speed":
+                            Configuration.SpeedAdd = clamped;
+                            Configuration.SpeedAdjust = clamped > 0f;
+                            break;
+                        case "range":
+                            Configuration.ActionRangeAdd = clamped;
+                            Configuration.ActionRangeExtend = clamped > 0f;
+                            break;
+                        case "radius":
+                            Configuration.ActorRadiusAdd = clamped;
+                            Configuration.ActorRadiusExtend = clamped > 0f;
+                            break;
+                    }
+                    Configuration.Save();
+                }
+                return;
         }
         OpenConfig();
     }
@@ -281,6 +402,9 @@ public sealed class Plugin : IDalamudPlugin
         statusPacketHook?.Dispose();
         fallCheckHook?.Dispose();
         forcedActionHook?.Dispose();
+        speedHook?.Dispose();
+        actionRangeHook?.Dispose();
+        actorRadiusHook?.Dispose();
         WindowSystem.RemoveAllWindows();
     }
 }

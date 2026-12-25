@@ -11,7 +11,7 @@
     <AssemblyName>PvPGuard</AssemblyName>
     <RootNamespace>PvPGuard</RootNamespace>
     <Version>1.1.3.0</Version>
-    <Description>自用，不能保证对别人生效</Description>
+    <Description></Description>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(MSBuildProjectDirectory)/../dalamud-dev/</DalamudLibPath>
   </PropertyGroup>
 

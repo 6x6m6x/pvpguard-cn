@@ -52,7 +52,8 @@ public class Configuration : IPluginConfiguration
     /// <summary>Auto-target the lowest-HP-percentage enemy in range.</summary>
     public bool AutoSelectLowHp { get; set; } = false;
     public float AutoSelectHpThreshold { get; set; } = 0.5f;
-    public float AutoSelectRange { get; set; } = 20f;
+    public float AutoSelectRange { get; set; } = 60f;
+    public bool AutoSelectRangeMigrated60 { get; set; } = false;
 
 
     // ---- v1.1.5: camera zoom / FOV (OFF by default) ----
@@ -136,6 +137,12 @@ public class Configuration : IPluginConfiguration
         if (!merged.SequenceEqual(BlockedStatusIds))
         {
             BlockedStatusIds = merged;
+            Save();
+        }
+        if (!AutoSelectRangeMigrated60)
+        {
+            AutoSelectRange = 60f;
+            AutoSelectRangeMigrated60 = true;
             Save();
         }
     }

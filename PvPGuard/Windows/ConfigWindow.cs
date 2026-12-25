@@ -114,6 +114,19 @@ public sealed class ConfigWindow : Window
         }
         ImGui.SameLine();
         HelpMarker("独立功能：吃到眩晕/加重/止步/沉默/冻结/自然的奇迹时自动施放净化(29056)，一次全解，2000MP，4s CD。");
+        if (autoPurify)
+        {
+            ImGui.Indent(16f);
+            var autoHeal = cfg.AutoHeal;
+            if (ImGui.Checkbox("低血量自动恢复", ref autoHeal))
+            {
+                cfg.AutoHeal = autoHeal;
+                cfg.Save();
+            }
+            ImGui.SameLine();
+            HelpMarker("血量低于阈值时自动使用配置的治疗技能或 PvP 自愈(29711)/军用圣灵药(29055)。");
+            ImGui.Unindent(16f);
+        }
 
         var antiSamurai = cfg.AntiSamurai;
         if (ImGui.Checkbox("一键防武士", ref antiSamurai))
@@ -243,6 +256,26 @@ public sealed class ConfigWindow : Window
                 cfg.AutoSelectRange = range;
                 cfg.Save();
             }
+        }
+
+        if (cfg.AutoPurify && cfg.AutoHeal)
+        {
+            ImGui.Separator();
+            ImGui.TextColored(new Vector4(0.4f, 1f, 0.6f, 1f), "自动净化 / 恢复");
+            var thresh = cfg.AutoHealThreshold;
+            if (ImGui.SliderFloat("恢复血量阈值", ref thresh, 0f, 100f, "%.0f%%"))
+            {
+                cfg.AutoHealThreshold = thresh;
+                cfg.Save();
+            }
+            var hids = cfg.HealActionIds ?? "";
+            if (ImGui.InputText("治疗技能 ID", ref hids, 256))
+            {
+                cfg.HealActionIds = hids;
+                cfg.Save();
+            }
+            ImGui.SameLine();
+            HelpMarker("优先施放填入的职业治疗技能，随后回退到 PvP 自愈(29711)与军用圣灵药(29055)。");
         }
 
         if (cfg.AntiSamurai)

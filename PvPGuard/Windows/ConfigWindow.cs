@@ -10,7 +10,7 @@ public sealed class ConfigWindow : Window
     private readonly Plugin plugin;
     private int selectedTab;
 
-    private static readonly string[] Tabs = { "防护", "一键防武士", "自动恢复", "战斗增强", "状态表" };
+    private static readonly string[] Tabs = { "防护", "一键防武士", "自动恢复", "战斗增强", "地图显示", "状态表" };
     private static readonly Vector4 DrBlue = new(0.22f, 0.56f, 0.92f, 1f);
     private static readonly Vector4 DrBlueHover = new(0.36f, 0.68f, 1f, 1f);
     private static readonly Vector4 DrBlueActive = new(0.16f, 0.44f, 0.76f, 1f);
@@ -57,7 +57,8 @@ public sealed class ConfigWindow : Window
                 case 1: DrawAntiSamurai(cfg); break;
                 case 2: DrawRecovery(cfg); break;
                 case 3: DrawCombat(cfg); break;
-                case 4: DrawStatusTable(cfg); break;
+                case 4: DrawMap(cfg); break;
+                case 5: DrawStatusTable(cfg); break;
             }
         }
         ImGui.EndChild();
@@ -73,7 +74,7 @@ public sealed class ConfigWindow : Window
             var title = "懒羊羊插件";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(title).X) / 2f);
             ImGui.TextColored(DrBlue, title);
-            var ver = "[1.1.19]";
+            var ver = "[1.1.20]";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(ver).X) / 2f);
             ImGui.TextDisabled(ver);
             ImGui.Dummy(new Vector2(1f, 14f));
@@ -241,6 +242,13 @@ public sealed class ConfigWindow : Window
                 plugin.Configuration.Save();
             }
         }
+    }
+
+    private void DrawMap(Configuration cfg)
+    {
+        Section("地图显示");
+        Toggle2("原生地图显示敌方", cfg.NativeMapOverlayEnabled, v => cfg.NativeMapOverlayEnabled = v,
+            "在游戏原生小地图(_NaviMap)与大地图(AreaMap)上直接绘制敌对玩家标记，不使用独立雷达窗口。");
     }
 
     private void DrawStatusTable(Configuration cfg)

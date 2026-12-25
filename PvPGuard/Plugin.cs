@@ -473,8 +473,8 @@ public sealed class Plugin : IDalamudPlugin
                     if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
                     var go = (Character*)bc.Address;
                     if (go == null) continue;
-                    if (go->IsPartyMember() || go->IsAllianceMember() || go->IsFriend()) continue; // no allies
-                    if (!go->IsHostile()) continue; // hostile only
+                    if (go->IsPartyMember || go->IsAllianceMember || go->IsFriend) continue; // no allies
+                    if (!go->IsHostile) continue; // hostile only
                     if (Vector3.Distance(local.Position, bc.Position) > Configuration.AutoSelectRange) continue;
                     var pct = (float)bc.CurrentHp / bc.MaxHp;
                     if (pct < bestPct) { bestPct = pct; best = bc; }

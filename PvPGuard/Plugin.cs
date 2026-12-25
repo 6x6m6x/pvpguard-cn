@@ -58,6 +58,7 @@ public sealed class Plugin : IDalamudPlugin
     public bool ActorRadiusHookReady { get; private set; }
     public bool FrontlineRadarReady => frontlineRadar?.Ready ?? false;
     public bool CameraZoomReady => cameraZoom?.Ready ?? false;
+    public float CameraDistance => cameraZoom?.GetDistance() ?? 0f;
 
     // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
     private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
@@ -405,7 +406,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             lastZoomKeyMs = now;
             var delta = plus ? 1f : -1f;
-            Configuration.CameraZoomValue = Math.Clamp(Configuration.CameraZoomValue + delta, 5f, 50f);
+            Configuration.CameraZoomValue = Math.Clamp(Configuration.CameraZoomValue + delta, 0.5f, 100f);
             Configuration.CameraZoomEnabled = true;
             cameraZoom?.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue, true);
             Configuration.Save();

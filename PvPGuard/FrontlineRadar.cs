@@ -49,7 +49,7 @@ public sealed unsafe class FrontlineRadar : IDisposable
         "48 89 5C 24 ?? 57 48 83 EC 20 48 8B DA 8B F9 E8 ?? ?? ?? ?? 4C 8B C3";
 
     private float MapScale => *(float*)((byte*)MapAddon + 956);
-    private AtkUnitBase* MapAddon => (AtkUnitBase*)plugin.Gui.GetAddonByName("AreaMap", 1);
+    private AtkUnitBase* MapAddon => plugin.GameGui.GetAddonByName<AtkUnitBase>("AreaMap", 1);
     private float WorldToMapScale =>
         MapScale * sizeFactorDict.GetValueOrDefault(Plugin.ClientState.TerritoryType, 100f) / 100f * globalUiScale;
 

@@ -352,7 +352,7 @@ public sealed class Plugin : IDalamudPlugin
             var am = ActionManager.Instance();
             if (am == null) return;
             if (Configuration.NoBackswing)
-                am->AnimationLock = MathF.Min(am->AnimationLock, 0.25f);
+                am->AnimationLock = 0f; // full clear including LB cast-lock
             else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
                 am->AnimationLock = 0.15f;
         }
@@ -465,7 +465,7 @@ public sealed class Plugin : IDalamudPlugin
                 if (am != null && am->AnimationLock > 0f)
                 {
                     if (Configuration.NoBackswing)
-                        am->AnimationLock = MathF.Min(am->AnimationLock, 0.25f);
+                        am->AnimationLock = 0f; // full clear including LB cast-lock
                     else if (Configuration.TripleWeave && am->AnimationLock > 0.15f)
                         am->AnimationLock = 0.15f;
                 }

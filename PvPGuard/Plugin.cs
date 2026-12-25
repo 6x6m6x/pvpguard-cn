@@ -126,6 +126,9 @@ public sealed class Plugin : IDalamudPlugin
     private bool lastInPvp;
     private long lastCastCheckMs;
     private long lastSelectCheckMs;
+    private long lastPurifyMs;
+    private long lastShieldMs;
+    private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     public unsafe Plugin()
     {
@@ -145,6 +148,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
+        PluginInterface.UiBuilder.Draw += DrawDitianMarkers;
         PluginInterface.UiBuilder.OpenConfigUi += OpenConfig;
         PluginInterface.UiBuilder.OpenMainUi += OpenConfig;
 
@@ -363,7 +367,11 @@ public sealed class Plugin : IDalamudPlugin
         if (Configuration.CameraZoomEnabled && cameraZoom != null)
             cameraZoom.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue);
         if (ShouldProtect())
+        {
             RunCombatEnhancements();
+            RunAutoPurify();
+            RunAntiSamurai();
+        }
         if (!Configuration.AntiStatus || !ShouldProtect()) return;
         try
         {
@@ -560,12 +568,99 @@ public sealed class Plugin : IDalamudPlugin
         OpenConfig();
     }
 
+
+    // ---- v1.1.12: standalone auto-purify + one-click anti-samurai ----
+    private unsafe bool TryUsePvpAction(uint actionId)
+    {
+        var am = ActionManager.Instance();
+        var local = ObjectTable.LocalPlayer;
+        if (am == null || local == null) return false;
+        if (am->GetActionStatus(ActionType.Action, actionId) != 0) return false;
+        am->UseAction(ActionType.Action, actionId, local.EntityId);
+        return true;
+    }
+
+    private bool HasAnyStatus(uint[] ids)
+    {
+        var local = ObjectTable.LocalPlayer;
+        if (local?.StatusList == null) return false;
+        foreach (var st in local.StatusList)
+            if (st != null && ids.Contains(st.StatusId)) return true;
+        return false;
+    }
+
+    private void RunAutoPurify()
+    {
+        if (!Configuration.AutoPurify) return;
+        var now = Environment.TickCount64;
+        if (now - lastPurifyMs < 250) return;
+        // Guard / Resilience / Weakened Guard already cover these; do not waste MP.
+        if (HasAnyStatus(new uint[] { 3054, 3248, 3673 })) return;
+        if (!HasAnyStatus(PurifiableStatusIds)) return;
+        if (TryUsePvpAction(29056)) lastPurifyMs = now; // Purify
+    }
+
+    private void RunAntiSamurai()
+    {
+        if (!Configuration.AntiSamurai) return;
+        var now = Environment.TickCount64;
+        if (now - lastShieldMs < 120) return;
+        var local = ObjectTable.LocalPlayer;
+        if (local == null) return;
+        var hasKuzushi = local.StatusList?.Any(st => st != null && st.StatusId == 3202) ?? false;
+        if (!hasKuzushi) return;
+        // Option: auto Guard (29054), mutually exclusive with shield actions.
+        if (Configuration.AutoGuardSamurai)
+        {
+            if (!HasAnyStatus(new uint[] { 3054, 3673 }) && TryUsePvpAction(29054))
+                lastShieldMs = now;
+            return;
+        }
+        // Default: instantly apply a user-configured shield/barrier action on Kuzushi.
+        if (string.IsNullOrWhiteSpace(Configuration.ShieldActionIds)) return;
+        foreach (var part in Configuration.ShieldActionIds.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!uint.TryParse(part.Trim(), out var id) || id == 0) continue;
+            if (TryUsePvpAction(id)) { lastShieldMs = now; return; }
+        }
+    }
+
+    private void DrawDitianMarkers()
+    {
+        if (!Configuration.AntiSamurai || !Configuration.MarkDitian) return;
+        try
+        {
+            var c = Configuration.DitianMarkColor;
+            if (c == null || c.Length < 4) c = new float[] { 1f, 0.42f, 0.08f, 1f };
+            uint color = ImGui.GetColorU32(new Vector4(c[0], c[1], c[2], c[3]));
+            var dl = ImGui.GetForegroundDrawList();
+            foreach (var obj in ObjectTable)
+            {
+                if (obj is not IBattleChara bc) continue;
+                unsafe
+                {
+                    var ch = (Character*)bc.Address;
+                    if (ch == null || !ch->IsHostile) continue;
+                    bool hasDitian = false;
+                    foreach (ref var st in ch->StatusManager.Status)
+                        if (st.StatusId == 1240) { hasDitian = true; break; }
+                    if (!hasDitian) continue;
+                }
+                if (!GameGui.WorldToScreen(bc.Position + new Vector3(0f, 2.2f, 0f), out var sp)) continue;
+                dl.AddCircle(new Vector2(sp.X, sp.Y), 22f, color, 0, 3f);
+                dl.AddText(new Vector2(sp.X - 14f, sp.Y - 38f), color, "地天");
+            }
+        }
+        catch { }
+    }
+
     private void OpenConfig() => ConfigWindow.IsOpen = true;
 
     public void Dispose()
     {
         Framework.Update -= OnFrameworkUpdate;
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
+        PluginInterface.UiBuilder.Draw -= DrawDitianMarkers;
         PluginInterface.UiBuilder.OpenConfigUi -= OpenConfig;
         PluginInterface.UiBuilder.OpenMainUi -= OpenConfig;
         CommandManager.RemoveHandler(CommandName);

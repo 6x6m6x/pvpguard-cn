@@ -9,6 +9,29 @@ public sealed class ConfigWindow : Window
 {
     private readonly Plugin plugin;
 
+
+    private static readonly string[] JobNames = {
+        "自动（当前职业）", "骑士 PLD", "武僧 MNK", "战士 WAR", "龙骑 DRG", "诗人 BRD",
+        "白魔 WHM", "黑魔 BLM", "召唤 SMN", "学者 SCH", "忍者 NIN", "机工 MCH",
+        "黑骑 DRK", "占星 AST", "武士 SAM", "赤魔 RDM", "枪刃 GNB", "舞者 DNC",
+        "钐镰 RPR", "贤者 SGE", "蝰蛇 VPR", "绘灵 PCT"
+    };
+    private static readonly int[] JobIds = {
+        0, 19, 20, 21, 22, 23, 24, 25, 27, 28, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42
+    };
+    private static readonly uint[][] JobShieldIds = {
+        new uint[]{}, new uint[]{29067,29066}, new uint[]{29482}, new uint[]{29082}, new uint[]{}, new uint[]{},
+        new uint[]{29227,29240}, new uint[]{}, new uint[]{29670,29292}, new uint[]{29232}, new uint[]{29511}, new uint[]{29126},
+        new uint[]{29093}, new uint[]{29243}, new uint[]{29536}, new uint[]{29695,29696}, new uint[]{29697}, new uint[]{},
+        new uint[]{29552}, new uint[]{29256}, new uint[]{}, new uint[]{}
+    };
+    private static readonly uint[][] JobHealIds = {
+        new uint[]{}, new uint[]{}, new uint[]{29482}, new uint[]{29082}, new uint[]{}, new uint[]{},
+        new uint[]{29224,29225}, new uint[]{}, new uint[]{}, new uint[]{29232}, new uint[]{29508}, new uint[]{29129},
+        new uint[]{}, new uint[]{29254}, new uint[]{29536}, new uint[]{}, new uint[]{29697}, new uint[]{29429},
+        new uint[]{}, new uint[]{29258,29256}, new uint[]{}, new uint[]{}
+    };
+
     public ConfigWindow(Plugin plugin) : base("状态辅助")
     {
         this.plugin = plugin;
@@ -141,6 +164,14 @@ public sealed class ConfigWindow : Window
                 cfg.MarkDitian = markDitian;
                 cfg.Save();
             }
+            var blockDitian = cfg.BlockTargetDitian;
+            if (ImGui.Checkbox("地天武士不可选中", ref blockDitian))
+            {
+                cfg.BlockTargetDitian = blockDitian;
+                cfg.Save();
+            }
+            ImGui.SameLine();
+            HelpMarker("每帧取消对带地天(1240)武士的选中，自动选敌也跳过，避免攻击触发地天反击吃崩破。");
             var autoGuard = cfg.AutoGuardSamurai;
             if (ImGui.Checkbox("自带防御替代护盾", ref autoGuard))
             {
@@ -264,6 +295,7 @@ public sealed class ConfigWindow : Window
                 cfg.AutoHealThreshold = thresh;
                 cfg.Save();
             }
+            if (cfg.AutoHeal) DrawJobSelector(cfg);
             var hids = cfg.HealActionIds ?? "";
             if (ImGui.InputText("治疗技能 ID", ref hids, 256))
             {
@@ -271,7 +303,7 @@ public sealed class ConfigWindow : Window
                 cfg.Save();
             }
             ImGui.SameLine();
-            HelpMarker("仅自身：优先施放填入的职业治疗技能，随后回退到 PvP 自愈(29711)；不使用军用圣灵药。");
+            HelpMarker("选职业后自动填入该职业 PvP 治疗技能；留空则只用 PvP 自愈(29711)，不用军用圣灵药。");
         }
 
         if (cfg.AntiSamurai)
@@ -280,6 +312,7 @@ public sealed class ConfigWindow : Window
             ImGui.TextColored(new Vector4(1f, 0.42f, 0.08f, 1f), "一键防武士");
             if (!cfg.AutoGuardSamurai)
             {
+                DrawJobSelector(cfg);
                 var ids = cfg.ShieldActionIds ?? "";
                 if (ImGui.InputText("护盾技能 ID", ref ids, 256))
                 {
@@ -287,8 +320,7 @@ public sealed class ConfigWindow : Window
                     cfg.Save();
                 }
                 ImGui.SameLine();
-                HelpMarker("填本职业可上血盾的 PvP 技能 ID，逗号分隔，按优先级从左到右尝试。留空则不自动施放。");
-                ImGui.TextDisabled("例：29067 圣盾阵 / 29232 鼓舞激励之策 / 29243 吉星相位 / 29093 至黑之夜 / 29536 明镜止水");
+                HelpMarker("选职业后自动填入该职业 PvP 血盾技能；如与技能栏不符可直接改 ID（逗号分隔）。");
             }
             var col = cfg.DitianMarkColor;
             if (col == null || col.Length < 4) col = new float[] { 1f, 0.42f, 0.08f, 1f };
@@ -301,6 +333,20 @@ public sealed class ConfigWindow : Window
         }
 
         ImGui.Columns(1);
+    }
+
+
+    private void DrawJobSelector(Configuration cfg)
+    {
+        var idx = cfg.SelectedJobIndex;
+        if (idx < 0 || idx >= JobNames.Length) idx = 0;
+        if (ImGui.Combo("职业", ref idx, JobNames, JobNames.Length))
+        {
+            cfg.SelectedJobIndex = idx;
+            cfg.ShieldActionIds = string.Join(",", JobShieldIds[idx]);
+            cfg.HealActionIds = string.Join(",", JobHealIds[idx]);
+            cfg.Save();
+        }
     }
 
     private static void HelpMarker(string text)

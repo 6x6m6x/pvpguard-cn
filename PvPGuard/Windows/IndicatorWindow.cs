@@ -9,7 +9,7 @@ public sealed class IndicatorWindow : Window
     private readonly Plugin plugin;
 
     public IndicatorWindow(Plugin plugin)
-        : base("PvPGuard Indicator",
+        : base("Status",
                ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground |
                ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoFocusOnAppearing |
                ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollbar)
@@ -24,10 +24,10 @@ public sealed class IndicatorWindow : Window
         var cfg = plugin.Configuration;
         if (!cfg.ShowIndicator || (!cfg.AntiKnockback && !cfg.AntiStatus))
             return;
-        var text = cfg.AntiKnockback && cfg.AntiStatus ? "PvPGuard: KB+STATUS ON"
-            : cfg.AntiKnockback ? "PvPGuard: KB ON"
-            : cfg.AntiStatus ? "PvPGuard: STATUS ON"
-            : "PvPGuard: OFF";
+        var text = cfg.AntiKnockback && cfg.AntiStatus ? "KB+S ON"
+            : cfg.AntiKnockback ? "KB ON"
+            : cfg.AntiStatus ? "S ON"
+            : "OFF";
         var color = (cfg.AntiKnockback || cfg.AntiStatus)
             ? new Vector4(0.4f, 1f, 0.6f, 0.9f)
             : new Vector4(1f, 0.5f, 0.5f, 0.9f);

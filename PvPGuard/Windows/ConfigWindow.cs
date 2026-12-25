@@ -189,7 +189,7 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
         ImGui.SameLine();
-        HelpMarker("100ms 节流，选范围内血量百分比最低者，排除 1301/1302/3039 保护状态。");
+        HelpMarker("100ms 节流，仅选敌对且非队友/好友、非空血量，排除 1301/1302/3039 保护状态。");
         if (autoSelect)
         {
             var thresh = cfg.AutoSelectHpThreshold * 100f;
@@ -199,7 +199,7 @@ public sealed class ConfigWindow : Window
                 cfg.Save();
             }
             var range = cfg.AutoSelectRange;
-            if (ImGui.SliderFloat("选敌距离", ref range, 5f, 30f, "%.0fm"))
+            if (ImGui.SliderFloat("选敌距离", ref range, 5f, 100f, "%.0fm"))
             {
                 cfg.AutoSelectRange = range;
                 cfg.Save();

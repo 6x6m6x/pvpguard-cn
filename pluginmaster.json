@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.6.0",
+    "AssemblyVersion": "1.1.7.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.6 静默双列版：移植 TriggerNometry/PNE 相机模块（三条签名 + 9999m/俯仰解锁 + 小键盘 +/- 调视距）",
+    "Changelog": "1.1.7 静默双列版：移除雷达；异常状态表按国服 7.59 Status.csv 更新至 284 项",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798223556",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1116.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1116.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1116.zip"
+    "LastUpdate": "1798225601",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1117.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1117.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v1117.zip"
   }
 ]

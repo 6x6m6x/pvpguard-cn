@@ -74,7 +74,7 @@ public sealed class ConfigWindow : Window
             var title = "懒羊羊插件";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(title).X) / 2f);
             ImGui.TextColored(DrBlue, title);
-            var ver = "[1.1.20]";
+            var ver = "[1.1.21]";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(ver).X) / 2f);
             ImGui.TextDisabled(ver);
             ImGui.Dummy(new Vector2(1f, 14f));
@@ -182,7 +182,7 @@ public sealed class ConfigWindow : Window
     {
         Section("战斗增强");
         Toggle2("自动中断咏唱", cfg.AutoCancelCast, v => cfg.AutoCancelCast = v, "读条目标死亡或消失时自动 CancelCast，200ms 节流。");
-        Toggle2("取消技能后摇（含极限技）", cfg.NoBackswing, v => cfg.NoBackswing = v, "每帧清零 AnimationLock，含 LB。与「三插」互斥。");
+        Toggle2("取消技能后摇（含极限技）", cfg.NoBackswing, v => cfg.NoBackswing = v, "ReceiveActionEffect 回执与每帧均将 AnimationLock 清零，含 LB 后摇。与「三插」互斥。");
         Toggle2("三插（动画锁 0.15s）", cfg.TripleWeave, v => cfg.TripleWeave = v, "将 AnimationLock 压到 0.15s 实现 GCD 内三插。");
 
         ImGui.Spacing();

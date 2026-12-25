@@ -471,7 +471,7 @@ public sealed class Plugin : IDalamudPlugin
                     if (obj is not IBattleChara bc || obj.EntityId == local.EntityId) continue;
                     if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue; // never pick empty/dead
                     if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
-                    var go = (GameObject*)bc.Address;
+                    var go = (Character*)bc.Address;
                     if (go == null) continue;
                     if (go->IsPartyMember() || go->IsAllianceMember() || go->IsFriend()) continue; // no allies
                     if (!go->IsHostile()) continue; // hostile only

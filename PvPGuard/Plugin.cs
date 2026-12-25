@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Dalamud.Game;
 using Dalamud.Hooking;
 using Dalamud.Game.ClientState.Objects;
@@ -360,8 +361,8 @@ public sealed class Plugin : IDalamudPlugin
                     bool deadOrGone = tid is not (0 or 0xE0000000);
                     if (deadOrGone)
                     {
-                        var target = ObjectTable.SearchByEntityId(tid);
-                        deadOrGone = target is not BattleChara bc || bc.CurrentHp <= 0;
+                        var target = tid <= uint.MaxValue ? ObjectTable.SearchByEntityId((uint)tid) : null;
+                        deadOrGone = target is not IBattleChara bc || bc.CurrentHp <= 0;
                     }
                     if (deadOrGone)
                     {
@@ -397,11 +398,11 @@ public sealed class Plugin : IDalamudPlugin
             lastSelectCheckMs = now;
             try
             {
-                BattleChara? best = null;
+                IBattleChara? best = null;
                 var bestPct = Configuration.AutoSelectHpThreshold;
                 foreach (var obj in ObjectTable)
                 {
-                    if (obj is not BattleChara bc || obj.EntityId == local.EntityId) continue;
+                    if (obj is not IBattleChara bc || obj.EntityId == local.EntityId) continue;
                     if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
                     if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
                     if (Vector3.Distance(local.Position, bc.Position) > Configuration.AutoSelectRange) continue;

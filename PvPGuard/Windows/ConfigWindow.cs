@@ -192,10 +192,10 @@ public sealed class ConfigWindow : Window
         HelpMarker("100ms 节流，选范围内血量百分比最低者，排除 1301/1302/3039 保护状态。");
         if (autoSelect)
         {
-            var thresh = cfg.AutoSelectHpThreshold;
-            if (ImGui.SliderFloat("血量阈值", ref thresh, 0.1f, 0.9f, "%.0f%%"))
+            var thresh = cfg.AutoSelectHpThreshold * 100f;
+            if (ImGui.SliderFloat("血量阈值", ref thresh, 0f, 100f, "%.0f%%"))
             {
-                cfg.AutoSelectHpThreshold = thresh;
+                cfg.AutoSelectHpThreshold = thresh / 100f;
                 cfg.Save();
             }
             var range = cfg.AutoSelectRange;

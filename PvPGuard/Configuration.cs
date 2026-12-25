@@ -29,6 +29,19 @@ public class Configuration : IPluginConfiguration
     /// <summary>Show a small on-screen indicator when a protection is active.</summary>
     public bool ShowIndicator { get; set; } = false;
 
+    // ---- v1.0.9: optional movement / action-range tuning (all OFF by default) ----
+    /// <summary>Add a flat offset to the movement-speed getter.</summary>
+    public bool SpeedAdjust { get; set; } = false;
+    public float SpeedAdd { get; set; } = 0f;
+
+    /// <summary>Add a flat offset to the action-range getter ("长臂猿").</summary>
+    public bool ActionRangeExtend { get; set; } = false;
+    public float ActionRangeAdd { get; set; } = 0f;
+
+    /// <summary>Add a flat offset to the actor hit-radius getter.</summary>
+    public bool ActorRadiusExtend { get; set; } = false;
+    public float ActorRadiusAdd { get; set; } = 0f;
+
     /// <summary>Debuff status IDs to suppress when AntiStatus is enabled.</summary>
     public List<uint> BlockedStatusIds { get; set; } = new()
     {

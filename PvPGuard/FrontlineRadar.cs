@@ -106,19 +106,58 @@ public sealed unsafe class FrontlineRadar : IDisposable
             }
             catch { }
         }
-        if (dots.Count == 0) return;
-
-        RefreshMapOrigin();
-        if (mapOrigin is not { } origin || origin == Vector2.Zero) return;
-        var draw = ImGui.GetBackgroundDrawList(ImGui.GetMainViewport());
-        draw.PushClipRect(mapPosSize[0], mapPosSize[1]);
         var me = new Vector2(local.Position.X, local.Position.Z);
+
+        // Independent radar window (always works, no dependency on AreaMap node layout).
+        DrawRadarWindow(me, cfg.FrontlineRadarRange);
+
+        // Also overlay the in-game minimap if its anchor is found.
+        RefreshMapOrigin();
+        if (mapOrigin is { } origin && origin != Vector2.Zero)
+        {
+            var draw = ImGui.GetBackgroundDrawList(ImGui.GetMainViewport());
+            draw.PushClipRect(mapPosSize[0], mapPosSize[1]);
+            foreach (var d in dots)
+            {
+                var p = origin + (new Vector2(d.pos.X, d.pos.Z) - me) * WorldToMapScale;
+                DrawMapTextDot(draw, p, d.label, d.color);
+            }
+            draw.PopClipRect();
+        }
+    }
+
+    private void DrawRadarWindow(Vector2 me, float range)
+    {
+        ImGui.SetNextWindowSize(new Vector2(240, 260), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowBgAlpha(0.55f);
+        if (!ImGui.Begin("敌人雷达###statushelper_radar",
+                ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse))
+            return;
+        var draw = ImGui.GetWindowDrawList();
+        var rectMin = ImGui.GetWindowContentRegionMin() + ImGui.GetWindowPos();
+        var rectMax = ImGui.GetWindowContentRegionMax() + ImGui.GetWindowPos();
+        var center = (rectMin + rectMax) * 0.5f;
+        var radius = MathF.Min(rectMax.X - rectMin.X, rectMax.Y - rectMin.Y) * 0.5f - 6f;
+        if (radius > 10f)
+        {
+            draw.AddCircleFilled(center, radius, 0x55000000u, 32);
+            draw.AddCircle(center, radius, 0x88FFFFFFu, 0, 1f);
+            for (var i = 1; i <= 3; i++)
+                draw.AddCircle(center, radius * i / 4f, 0x44FFFFFFu, 0, 1f);
+            draw.AddLine(center + new Vector2(-radius, 0), center + new Vector2(radius, 0), 0x44FFFFFFu, 1f);
+            draw.AddLine(center + new Vector2(0, -radius), center + new Vector2(0, radius), 0x44FFFFFFu, 1f);
+        }
+        var scale = radius / MathF.Max(range, 1f);
         foreach (var d in dots)
         {
-            var p = origin + (new Vector2(d.pos.X, d.pos.Z) - me) * WorldToMapScale;
+            var delta = new Vector2(d.pos.X, d.pos.Z) - me;
+            var dist = delta.Length();
+            if (dist > range) continue;
+            var p = center + delta * scale;
             DrawMapTextDot(draw, p, d.label, d.color);
         }
-        draw.PopClipRect();
+        draw.AddCircleFilled(center, 4f, 0xFF00FF00u, 8);
+        ImGui.End();
     }
 
     private void RefreshMapOrigin()

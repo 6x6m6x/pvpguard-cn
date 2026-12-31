@@ -248,8 +248,8 @@ public sealed class ConfigWindow : Window
     private void DrawMap(Configuration cfg)
     {
         Section("地图显示");
-        Toggle2("原生地图显示敌方", cfg.NativeMapOverlayEnabled, v => cfg.NativeMapOverlayEnabled = v,
-            "在游戏原生小地图(_NaviMap)与大地图(AreaMap)上直接绘制敌对玩家标记，不使用独立雷达窗口。");
+        Toggle2("屏幕显示敌方龙骑/舞者", cfg.NativeMapOverlayEnabled, v => cfg.NativeMapOverlayEnabled = v,
+            "仅在敌方龙骑士/舞者头顶画圈与距离（屏幕锚定，不会漂移）；PvP 区域内生效。");
     }
 
     private void DrawStatusTable(Configuration cfg)

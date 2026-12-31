@@ -18,9 +18,8 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
     private readonly Plugin plugin;
     private readonly StringBuilder diag = new();
     private long lastDiagMs;
-    private const uint RingColor = 0xFF3B6EFFu;
-    private const uint FillColor = 0x603B6EFFu;
     private const uint TextColor = 0xFFFFFFFFu;
+    // ABGR: 0xFF3B6EFF = RGB(255,110,59) 橙色(舞者)；0xFFFF6E3B = RGB(59,110,255) 蓝色(龙骑)
 
     public EnemyMarkerOverlay(Plugin plugin)
     {
@@ -72,10 +71,12 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
             }
             if (!Plugin.GameGui.WorldToScreen(bc.Position + new Vector3(0f, 2.4f, 0f), out var sp)) { offscreen++; continue; }
             var p = new Vector2(sp.X, sp.Y);
+            var ring = job == 22u ? 0xFFFF6E3Bu : 0xFF3B6EFFu;   // 龙骑=蓝，舞者=橙
+            var fill = job == 22u ? 0x60FF6E3Bu : 0x603B6EFFu;
             var label = job == 22u ? "龙骑" : "舞者";
-            dl.AddCircleFilled(p, 15f, FillColor, 24);
-            dl.AddCircle(p, 15f, RingColor, 0, 2.5f);
-            dl.AddText(p + new Vector2(-18f, -36f), RingColor, label);
+            dl.AddCircleFilled(p, 15f, fill, 24);
+            dl.AddCircle(p, 15f, ring, 0, 2.5f);
+            dl.AddText(p + new Vector2(-18f, -36f), ring, label);
             dl.AddText(p + new Vector2(-16f, 19f), TextColor, dist.ToString("F0") + "m");
             drawn++;
         }

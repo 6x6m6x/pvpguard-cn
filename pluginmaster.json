@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.22.0",
+    "AssemblyVersion": "1.1.23.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.22 免疫异常对齐 DailyRoutines：移除后调用 OnLoseStatus 并清除 Emoting/BeingMoved/异常 条件位，修复免疫魅惑后仍卡跳舞/卡地形；强制移动拦截只对本机生效",
+    "Changelog": "1.1.23 修复调用 OnLoseStatus 崩溃（ScanText 对 E8 签名已返回 call 目标，去掉二次解析）；同时修复 ActorRadius 钩子解析",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798732943",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11122.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11122.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11122.zip"
+    "LastUpdate": "1798735135",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11123.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11123.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11123.zip"
   }
 ]

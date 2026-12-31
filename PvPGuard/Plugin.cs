@@ -335,13 +335,6 @@ public sealed class Plugin : IDalamudPlugin
         return fallCheckHook!.Original(arg1, flags);
     }
 
-    private unsafe nint ForcedActionDetour(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6)
-    {
-        if (Configuration.IgnoreCharmFear && ObjectTable.LocalPlayer != null)
-            return nint.Zero;
-        return forcedActionHook!.Original(gameObject, x, y, z, arg5, arg6);
-    }
-
     private float SpeedDetour(nint actor)
     {
         var original = speedHook!.Original(actor);

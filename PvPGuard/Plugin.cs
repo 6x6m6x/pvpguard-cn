@@ -9,6 +9,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Dalamud.Game;
 using Dalamud.Hooking;
 using Dalamud.Game.ClientState.Objects;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -36,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static ICondition Condition { get; private set; } = null!;
 
     private const string CommandName = "/statushelper";
 
@@ -68,26 +70,16 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<StatusManagerUpdateDelegate>? statusManagerHook;
     private StatusManager* cachedLocalManager; // captured from hook, used by per-frame scrub
 
-    // StatusEffectList packet: entId, packet, isReplayGroup, isFirstHalf.
-    [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 8)]
-    private struct StatusEffectListEntry
+    // DR parity: StatusManager.OnLoseStatus (call target of sig below) + ConditionFlags clearing.
+    private delegate void OnLoseStatusDelegate(nint manager, ushort statusId, ushort statusParam, ulong sourceId, ushort stackCount);
+    private OnLoseStatusDelegate? onLoseStatus;
+    private const string OnLoseStatusSig = "E8 ?? ?? ?? ?? FF C6 48 83 C3 10 83 FE 3C";
+    private static readonly ConditionFlag[] StuckConditionFlags =
     {
-        [FieldOffset(0)] public ushort StatusID;
-        [FieldOffset(2)] public ushort StackCount;
-        [FieldOffset(4)] public float RemainingTime;
-        [FieldOffset(8)] public uint SourceID;
-    }
-    [StructLayout(LayoutKind.Explicit)]
-    private unsafe struct StatusEffectList
-    {
-        [FieldOffset(20)] private fixed byte entryData[240];
-        public unsafe Span<StatusEffectListEntry> Entries
-        {
-            get { fixed (byte* p = entryData) return new Span<StatusEffectListEntry>(p, 30); }
-        }
-    }
-    private unsafe delegate void StatusPacketDelegate(uint entityId, StatusEffectList* packet, byte isReplayGroup, byte isFirstHalf);
-    private Hook<StatusPacketDelegate>? statusPacketHook;
+        ConditionFlag.Emoting,                  // 3  - 魅惑/强制表情（跳舞）
+        (ConditionFlag)28,                      // SufferingStatusAffliction
+        (ConditionFlag)70,                      // BeingMoved（强制移动）
+    };
 
     // No fall damage: filter the 0x700 fall-damage flags in the position packet.
     private unsafe delegate long FallCheckDelegate(long arg1, uint flags);
@@ -114,7 +106,6 @@ public sealed class Plugin : IDalamudPlugin
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
         "4C 8B DC 55 49 8D AB ?? ?? ?? ?? 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? ?? ?? 49 89 73";
-    private const string StatusPacketSignature = "48 8B C4 44 88 48 ?? 55 57";
     private const string NoFallSignature = "E8 ?? ?? ?? ?? 85 ?? 78 ?? 48 ?? ?? ?? ?? ?? ?? 4C ?? ?? ?? ?? ?? ?? 44";
     private const string ForcedActionSignature = "E8 ?? ?? ?? ?? B0 ?? C7 43 ?? ?? ?? ?? ?? EB ??";
 
@@ -180,13 +171,14 @@ public sealed class Plugin : IDalamudPlugin
         }
         try
         {
-            statusPacketHook = Interop.HookFromAddress<StatusPacketDelegate>(
-                SigScanner.ScanText(StatusPacketSignature), StatusPacketDetour);
-            statusPacketHook.Enable();
+            var call = SigScanner.ScanText(OnLoseStatusSig);
+            var target = call + 5 + Marshal.ReadInt32(call + 1);
+            onLoseStatus = Marshal.GetDelegateForFunctionPointer<OnLoseStatusDelegate>(target);
+            Log.Info("OnLoseStatus resolved @ 0x" + target.ToString("X"));
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Status packet hook unavailable.");
+            Log.Warning(ex, "OnLoseStatus unavailable; status removal notification disabled.");
         }
 
         try
@@ -270,6 +262,48 @@ public sealed class Plugin : IDalamudPlugin
         return knockbackHook!.Original(actor, angle, distance, knockTime, a5, a6);
     }
 
+    private unsafe void ClearStuckConditions()
+    {
+        try
+        {
+            var addr = Condition.Address;
+            if (addr == nint.Zero) return;
+            foreach (var flag in StuckConditionFlags)
+                *(byte*)(addr + (int)flag) = 0;
+        }
+        catch (Exception ex) { Log.Debug(ex, "ClearStuckConditions skipped."); }
+    }
+
+    private unsafe void NotifyStatusLost(StatusManager* manager, Status lost)
+    {
+        try
+        {
+            ulong src;
+            var tmp = lost;
+            src = *(ulong*)((byte*)&tmp + 8); // Status: StatusId(0), Param(2), RemainingTime(4), SourceObject(8)
+            onLoseStatus?.Invoke((nint)manager, lost.StatusId, lost.Param, src, 0);
+        }
+        catch (Exception ex) { Log.Debug(ex, "NotifyStatusLost skipped."); }
+    }
+
+    /// <summary>DR AutoBlockStatus parity: zero matching status entries, notify game via OnLoseStatus, clear stuck condition flags.</summary>
+    private unsafe bool ScrubBlockedStatuses(StatusManager* manager)
+    {
+        var removed = false;
+        foreach (ref var status in manager->Status)
+        {
+            if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
+            {
+                var lost = status;
+                status = default;
+                NotifyStatusLost(manager, lost);
+                removed = true;
+            }
+        }
+        if (removed) ClearStuckConditions();
+        return removed;
+    }
+
     private unsafe void StatusManagerUpdateDetour(StatusManager* manager)
     {
         if (Configuration.AntiStatus && ShouldProtect() && manager != null &&
@@ -277,28 +311,21 @@ public sealed class Plugin : IDalamudPlugin
             manager->Owner->EntityId == ObjectTable.LocalPlayer.EntityId)
         {
             cachedLocalManager = manager;
-            foreach (ref var status in manager->Status)
-            {
-                if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
-                    status = default;
-            }
+            ScrubBlockedStatuses(manager);
         }
         statusManagerHook!.Original(manager);
     }
 
-    private unsafe void StatusPacketDetour(uint entityId, StatusEffectList* packet, byte isReplayGroup, byte isFirstHalf)
+    private unsafe nint ForcedActionDetour(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6)
     {
-        if (Configuration.AntiStatus && ShouldProtect() && packet != null &&
-            ObjectTable.LocalPlayer != null && entityId == ObjectTable.LocalPlayer.EntityId)
+        var local = ObjectTable.LocalPlayer;
+        if (Configuration.IgnoreCharmFear && local != null && gameObject != null &&
+            gameObject->EntityId == local.EntityId)
         {
-            foreach (ref var entry in packet->Entries)
-            {
-                if (entry.StatusID == 3202) lastKuzushiSeenMs = Environment.TickCount64;
-                if (entry.StatusID != 0 && Configuration.BlockedStatusIds.Contains(entry.StatusID))
-                    entry = default;
-            }
+            ClearStuckConditions();
+            return nint.Zero;
         }
-        statusPacketHook!.Original(entityId, packet, isReplayGroup, isFirstHalf);
+        return forcedActionHook!.Original(gameObject, x, y, z, arg5, arg6);
     }
 
     private long FallCheckDetour(long arg1, uint flags)
@@ -391,11 +418,7 @@ public sealed class Plugin : IDalamudPlugin
                 cachedLocalManager = null;
                 return;
             }
-            foreach (ref var status in manager->Status)
-            {
-                if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
-                    status = default;
-            }
+            ScrubBlockedStatuses(manager);
             // Clear forced-movement direction used by charm/fear/forced-march statuses.
             if (Configuration.IgnoreCharmFear)
                 manager->SpecialStatusTimerOrDirection = 0f;
@@ -708,7 +731,6 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandName);
         knockbackHook?.Dispose();
         statusManagerHook?.Dispose();
-        statusPacketHook?.Dispose();
         fallCheckHook?.Dispose();
         forcedActionHook?.Dispose();
         speedHook?.Dispose();

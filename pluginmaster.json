@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.27.0",
+    "AssemblyVersion": "1.1.28.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.27 取消后摇改 DR 式（ActionEffectHeader 清除 ForceAnimationLock 位后再钳 AnimationLock，含诊断 lock[]）；无跌落伤害移植 DR（钩发送包，跳跃时射线取地面并把位置包吸附到地面，配置项需开启）；屏蔽表补漏 1344 加重；诊断新增 ACTIONEFFECT/LOCK-CLAMP/LOCK-FRAME/POSPKT/FALL-SNAP",
+    "Changelog": "1.1.28 地图精简为仅显示敌方龙骑/舞者并修正小地图缩放（Sansflaire 公式，超出半径的点直接跳过）；移除无跌落伤害的位置包改写（该实现会触发服务器位置校验导致频繁掉线，功能已下线）；状态层已确认全量预拦截生效（removals=0），新增 COND-HIT 在控制类条件位亮起时输出当时状态表以定位残余控制来源",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798740840",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip"
+    "LastUpdate": "1798742994",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11128.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11128.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11128.zip"
   }
 ]

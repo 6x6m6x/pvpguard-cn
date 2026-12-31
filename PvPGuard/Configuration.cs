@@ -77,6 +77,9 @@ public class Configuration : IPluginConfiguration
 
 
     // ---- v1.1.5: camera zoom / FOV (OFF by default) ----
+    /// <summary>v1.1.32: auto Guard when enemy Machinist casts Marksman's Spite (29415) on us.</summary>
+    public bool AutoGuardMachinist { get; set; } = true;
+
     public bool CameraZoomEnabled { get; set; } = false;
     public float CameraZoomValue { get; set; } = 20f;
     public float CameraFovValue { get; set; } = 0.78f;
@@ -109,7 +112,7 @@ public class Configuration : IPluginConfiguration
             510,561,564,604,606,609,610,620,625,626,634,667,668,674,
             711,770,774,783,800,822,823,896,901,905,911,926,930,939,
             961,986,988,990,991,996,997,1010,1055,1060,1092,1113,1150,1153,
-            1254,1257,1258,1284,1287,1293,1294,1295,1296,1343,1344,1345,1346,1347,1348,3179,
+            1254,1257,1258,1284,1287,1293,1294,1295,1296,1343,1344,1345,1346,1347,1348,3179,4406,
             1363,1389,1391,1399,1400,1422,1460,1462,1477,1497,1509,1510,1511,1513,
             1521,1522,1579,1580,1596,1614,1681,1726,1731,1757,1758,1762,1785,1849,
             1908,1947,1950,1953,1958,1959,1960,1961,1963,2109,2148,2150,2161,2162,

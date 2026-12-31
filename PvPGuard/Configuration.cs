@@ -67,6 +67,9 @@ public class Configuration : IPluginConfiguration
     public bool AutoGuardSamurai { get; set; } = false;
     public bool NativeMapOverlayEnabled { get; set; } = false;
 
+    /// <summary>v1.1.24: verbose [DIAG] logging for troubleshooting (status blocking / conditions / map overlay).</summary>
+    public bool DiagnosticLog { get; set; } = true;
+
     public bool BlockTargetDitian { get; set; } = false;
     public int SelectedJobIndex { get; set; } = 0;
     public string ShieldActionIds { get; set; } = "";

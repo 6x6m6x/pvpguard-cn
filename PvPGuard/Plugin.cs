@@ -171,8 +171,9 @@ public sealed class Plugin : IDalamudPlugin
         }
         try
         {
-            var call = SigScanner.ScanText(OnLoseStatusSig);
-            var target = call + 5 + Marshal.ReadInt32(call + 1);
+            // 注意: Dalamud 的 ScanText 命中 E8 开头的签名时会自动解析 rel32 并返回 call 目标,
+            // 这里不能再手动 +5+ReadInt32 (v1.1.22 的崩溃原因: 解析出野地址, 调用即崩)
+            var target = SigScanner.ScanText(OnLoseStatusSig);
             onLoseStatus = Marshal.GetDelegateForFunctionPointer<OnLoseStatusDelegate>(target);
             Log.Info("OnLoseStatus resolved @ 0x" + target.ToString("X"));
         }
@@ -227,9 +228,8 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            var callSite = SigScanner.ScanText(ActorRadiusCallSignature);
-            var rel = Marshal.ReadInt32(callSite + 1);
-            var target = callSite + 5 + rel;
+            // ScanText 已自动解析 E8 的 call 目标, 不再二次 +5+rel
+            var target = SigScanner.ScanText(ActorRadiusCallSignature);
             actorRadiusHook = Interop.HookFromAddress<ActorRadiusDelegate>(target, ActorRadiusDetour);
             actorRadiusHook.Enable();
             ActorRadiusHookReady = true;

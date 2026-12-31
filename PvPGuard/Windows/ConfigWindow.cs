@@ -151,12 +151,9 @@ public sealed class ConfigWindow : Window
         }
         Toggle2("地天武士不可选中", cfg.BlockTargetDitian, v => cfg.BlockTargetDitian = v,
             "每帧取消对带地天(1240)武士的选中并跳过自动选敌；学者/贤者自动排除（DoT 为主要输出）。");
-        Toggle2("自带防御替代护盾", cfg.AutoGuardSamurai, v => cfg.AutoGuardSamurai = v,
-            "改用自动防御(29054)；与护盾技能互斥（防御期间用技能会立即结束防御）。");
-        if (!cfg.AutoGuardSamurai)
-        {
-            DrawJobSelector(cfg);
-        }
+        Toggle2("魔弹射手防护", cfg.AutoGuardMachinist, v => cfg.AutoGuardMachinist = v,
+            "敌方机工读条魔弹射手(29415)且目标是你时，自动进入防御(29054)硬吃 LB。");
+        DrawJobSelector(cfg);
         ImGui.Unindent(14f);
     }
 

@@ -128,7 +128,6 @@ public sealed class ConfigWindow : Window
         Toggle2("防异常状态", cfg.AntiStatus, v => cfg.AntiStatus = v, "清除眩晕/束缚/沉默/加重/易伤等表内异常；已排除 DoT 与崩破 3202。");
         Toggle2("仅在 PvP 区域生效", cfg.PvPOnly, v => cfg.PvPOnly = v, "勾选后只在战场/PvP 区域生效。");
         Toggle2("显示状态指示器", cfg.ShowIndicator, v => cfg.ShowIndicator = v);
-        Toggle2("无摔落伤害", cfg.NoFallDamage, v => cfg.NoFallDamage = v);
         Toggle2("忽略魅惑/恐惧强制动作", cfg.IgnoreCharmFear, v => cfg.IgnoreCharmFear = v);
         Toggle2("诊断日志（排查用）", cfg.DiagnosticLog, v => cfg.DiagnosticLog = v,
             "开关 [DIAG] 日志：状态屏蔽/条件位/强制移动/击退/地图雷达。打一把后把 dalamud.log 里 [DIAG] 行发给作者定位问题。");

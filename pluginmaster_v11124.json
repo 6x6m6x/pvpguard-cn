@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.24.0",
+    "Description": "",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.24 诊断日志版：新增 [DIAG] 日志（状态首次出现/移除/未屏蔽ID、条件位跳变、强制移动、击退、地图雷达绘制细节）；地图敌方判定改用 Battalion 阵营（修复纷争前线不显示敌人）；补齐 SufferingStatusAffliction 系条件位清除；修正击退钩子委托 ABI",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798737022",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11124.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11124.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11124.zip"
+  }
+]

@@ -71,6 +71,13 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<StatusManagerUpdateDelegate>? statusManagerHook;
     private StatusManager* cachedLocalManager; // captured from hook, used by per-frame scrub
 
+    // v1.1.26: pre-block statuses at StatusManager.SetStatus (what the status-list packet handler calls
+    // for each of the 30 slots) so blocked debuffs never enter the list (DR packet-hook parity).
+    // bool SetStatus(StatusManager* this, int statusIndex, ushort statusId, float remaining, ushort param, GameObjectId sourceObject, bool refreshFlags)
+    private unsafe delegate bool SetStatusDelegate(StatusManager* manager, int statusIndex, ushort statusId, float remaining, ushort param, ulong sourceObject, bool refreshFlags);
+    private Hook<SetStatusDelegate>? setStatusHook;
+    private const string SetStatusCallSignature = "E8 ?? ?? ?? ?? 40 0A F0 48 8D 5B";
+
     // DR parity: StatusManager.OnLoseStatus (call target of sig below) + ConditionFlags clearing.
     private delegate void OnLoseStatusDelegate(nint manager, ushort statusId, ushort statusParam, ulong sourceId, ushort stackCount);
     private OnLoseStatusDelegate? onLoseStatus;
@@ -131,7 +138,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.25.0";
+    private const string PluginVersion = "1.1.26.0";
 
     private sealed class DiagStatusInfo
     {
@@ -153,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     private int blockedSetCount = -1;
     private long diagSmgrCalls, diagSmgrLocal, diagSmgrSkipDisabled, diagSmgrSkipProtect, diagSmgrSkipNull, diagSmgrSkipMismatch;
     private long diagFrameScrubRuns, diagFrameScrubSkipsNull, diagFrameScrubSkipsOwner;
-    private long diagRemovals, diagOnLoseOk, diagOnLoseErr;
+    private long diagRemovals, diagOnLoseOk, diagOnLoseErr, diagPreBlocked, diagLastPreBlockLogMs;
     private long diagForcedHits, diagForcedSwallowed, diagForcedOther;
     private long diagKnockHits, diagKnockBlocked;
     private long diagLastSummaryMs, diagLastKnockLogMs, diagLastForcedLogMs, diagLastCondClearLogMs, diagLastCondPollMs, diagLastLiveStatusMs;
@@ -206,6 +213,17 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex)
         {
             Log.Error(ex, "StatusManager hook unavailable.");
+        }
+        try
+        {
+            var setStatusAddr = SigScanner.ScanText(SetStatusCallSignature);
+            setStatusHook = Interop.HookFromAddress<SetStatusDelegate>(setStatusAddr, SetStatusDetour);
+            setStatusHook.Enable();
+            Log.Info("[DIAG] hook StatusManager.SetStatus @ 0x" + setStatusAddr.ToString("X"));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "SetStatus hook unavailable.");
         }
         try
         {
@@ -300,6 +318,7 @@ public sealed class Plugin : IDalamudPlugin
                  " diag=" + Configuration.DiagnosticLog +
                  " blocked=" + Configuration.BlockedStatusIds.Count);
         Log.Info("[DIAG] hooks statusMgr=" + (statusManagerHook != null) +
+                 " setStatus=" + (setStatusHook != null) +
                  " onLose=" + (onLoseStatus != null) +
                  " forced=" + (forcedActionHook != null) +
                  " knock=" + (knockbackHook != null) +
@@ -416,6 +435,37 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (removed) ClearStuckConditions(via);
         return removed;
+    }
+
+    private unsafe bool IsLocalStatusManager(StatusManager* manager)
+    {
+        var local = ObjectTable.LocalPlayer;
+        if (local == null || manager == null) return false;
+        if (manager->Owner != null) return manager->Owner->EntityId == local.EntityId;
+        return manager == cachedLocalManager;
+    }
+
+    private unsafe bool SetStatusDetour(StatusManager* manager, int statusIndex, ushort statusId, float remaining, ushort param, ulong sourceObject, bool refreshFlags)
+    {
+        if (statusId != 0 && Configuration.AntiStatus && ShouldProtect() && IsLocalStatusManager(manager) &&
+            GetBlockedSet().Contains(statusId))
+        {
+            if (Configuration.DiagnosticLog)
+            {
+                diagPreBlocked++;
+                var now = Environment.TickCount64;
+                if (now - diagLastPreBlockLogMs >= 300)
+                {
+                    diagLastPreBlockLogMs = now;
+                    Log.Info("[DIAG] STATUS-PREBLOCK id=" + statusId + " name=\"" + StatusNameOf(statusId) + "\" idx=" + statusIndex +
+                             " remain=" + remaining.ToString("F2") + " param=" + param + " src=0x" + sourceObject.ToString("X") +
+                             " total=" + diagPreBlocked);
+                }
+            }
+            // Zero the slot exactly like DR zeroes the packet entry (handler then calls SetStatus with StatusId=0).
+            return setStatusHook!.Original(manager, statusIndex, 0, 0f, 0, sourceObject, refreshFlags);
+        }
+        return setStatusHook!.Original(manager, statusIndex, statusId, remaining, param, sourceObject, refreshFlags);
     }
 
     private unsafe void StatusManagerUpdateDetour(StatusManager* manager)
@@ -1004,7 +1054,7 @@ public sealed class Plugin : IDalamudPlugin
                  ",skipDis=" + diagSmgrSkipDisabled + ",skipProt=" + diagSmgrSkipProtect +
                  ",skipNull=" + diagSmgrSkipNull + ",skipMis=" + diagSmgrSkipMismatch + "]" +
                  " frame[run=" + diagFrameScrubRuns + ",skipNull=" + diagFrameScrubSkipsNull + ",skipOwner=" + diagFrameScrubSkipsOwner + "]" +
-                 " removals=" + diagRemovals + " onLose[ok=" + diagOnLoseOk + ",err=" + diagOnLoseErr + "]" +
+                 " preBlocked=" + diagPreBlocked + " removals=" + diagRemovals + " onLose[ok=" + diagOnLoseOk + ",err=" + diagOnLoseErr + "]" +
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
@@ -1032,6 +1082,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandName);
         knockbackHook?.Dispose();
         statusManagerHook?.Dispose();
+        setStatusHook?.Dispose();
         fallCheckHook?.Dispose();
         forcedActionHook?.Dispose();
         speedHook?.Dispose();

@@ -60,8 +60,9 @@ public sealed class Plugin : IDalamudPlugin
     public bool CameraZoomReady => cameraZoom?.Ready ?? false;
     public float CameraDistance => cameraZoom?.GetDistance() ?? 0f;
 
-    // Knockback hook: byte Knockback(IntPtr actor, uint angle, uint distance, uint time, uint a5, uint a6)
-    private delegate byte KnockbackDelegate(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6);
+    // Knockback hook (DR AutoAntiKnockback parity; verified on CN client 0x908fc0 prologue):
+    // byte Knockback(GameObject* gameObj, float rotation, float distance, float duration, byte a5, int rowData)
+    private unsafe delegate byte KnockbackDelegate(GameObject* gameObj, float rotation, float distance, float duration, byte a5, int rowData);
     private Hook<KnockbackDelegate>? knockbackHook;
 
     // Status blocking: hook StatusManager.Update + status-list packet processing.
@@ -78,7 +79,11 @@ public sealed class Plugin : IDalamudPlugin
     {
         ConditionFlag.Emoting,                  // 3  - 魅惑/强制表情（跳舞）
         (ConditionFlag)28,                      // SufferingStatusAffliction
+        (ConditionFlag)29,                      // SufferingStatusAffliction2
+        (ConditionFlag)63,                      // SufferingStatusAffliction63
         (ConditionFlag)70,                      // BeingMoved（强制移动）
+        (ConditionFlag)72,                      // SufferingStatusAffliction72
+        (ConditionFlag)73,                      // SufferingStatusAffliction73
     };
 
     // No fall damage: filter the 0x700 fall-damage flags in the position packet.
@@ -125,6 +130,36 @@ public sealed class Plugin : IDalamudPlugin
     private long lastHealMs;
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
+    // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
+    private const string PluginVersion = "1.1.24.0";
+
+    private sealed class DiagStatusInfo
+    {
+        public uint Id;
+        public string Name = "?";
+        public bool Blocked;
+        public long FirstMs;
+        public long LastMs;
+        public long Count;
+    }
+
+    private readonly Dictionary<uint, DiagStatusInfo> diagStatuses = new();
+    private readonly Dictionary<uint, long> diagRemoveLogMs = new();
+    private readonly Dictionary<uint, string> diagNameCache = new();
+    private readonly List<uint> diagLiveNow = new();
+    private readonly uint[] diagLivePrev = new uint[64];
+    private int diagLivePrevCount;
+    private HashSet<uint>? blockedSet;
+    private int blockedSetCount = -1;
+    private long diagSmgrCalls, diagSmgrLocal, diagSmgrSkipDisabled, diagSmgrSkipProtect, diagSmgrSkipNull, diagSmgrSkipMismatch;
+    private long diagFrameScrubRuns, diagFrameScrubSkipsNull, diagFrameScrubSkipsOwner;
+    private long diagRemovals, diagOnLoseOk, diagOnLoseErr;
+    private long diagForcedHits, diagForcedSwallowed, diagForcedOther;
+    private long diagKnockHits, diagKnockBlocked;
+    private long diagLastSummaryMs, diagLastKnockLogMs, diagLastForcedLogMs, diagLastCondClearLogMs, diagLastCondPollMs, diagLastLiveStatusMs;
+    private readonly bool[] diagCondState = new bool[112];
+    private bool diagCondReady;
+
     public unsafe Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
@@ -150,8 +185,10 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            knockbackHook = Interop.HookFromAddress<KnockbackDelegate>(SigScanner.ScanText(KnockbackSignature), KnockbackDetour);
+            var knockAddr = SigScanner.ScanText(KnockbackSignature);
+            knockbackHook = Interop.HookFromAddress<KnockbackDelegate>(knockAddr, KnockbackDetour);
             knockbackHook.Enable();
+            Log.Info("[DIAG] hook Knockback @ 0x" + knockAddr.ToString("X"));
         }
         catch (Exception ex)
         {
@@ -161,9 +198,10 @@ public sealed class Plugin : IDalamudPlugin
         // Rewritten anti-status: two-layer hook (manager + packet), zero entire entries.
         try
         {
-            statusManagerHook = Interop.HookFromAddress<StatusManagerUpdateDelegate>(
-                SigScanner.ScanText(StatusManagerSignature), StatusManagerUpdateDetour);
+            var statusMgrAddr = SigScanner.ScanText(StatusManagerSignature);
+            statusManagerHook = Interop.HookFromAddress<StatusManagerUpdateDelegate>(statusMgrAddr, StatusManagerUpdateDetour);
             statusManagerHook.Enable();
+            Log.Info("[DIAG] hook StatusManager.Update @ 0x" + statusMgrAddr.ToString("X"));
         }
         catch (Exception ex)
         {
@@ -194,8 +232,10 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
-            forcedActionHook = Interop.HookFromAddress<ForcedActionDelegate>(SigScanner.ScanText(ForcedActionSignature), ForcedActionDetour);
+            var forcedAddr = SigScanner.ScanText(ForcedActionSignature);
+            forcedActionHook = Interop.HookFromAddress<ForcedActionDelegate>(forcedAddr, ForcedActionDetour);
             forcedActionHook.Enable();
+            Log.Info("[DIAG] hook ForcedAction(ForceMarch) @ 0x" + forcedAddr.ToString("X"));
         }
         catch (Exception ex)
         {
@@ -250,68 +290,151 @@ public sealed class Plugin : IDalamudPlugin
             Log.Warning(ex, "ReceiveActionEffect hook unavailable; LB animation-lock override disabled.");
         }
 
+        Log.Info("[DIAG] init v" + PluginVersion +
+                 " antiStatus=" + Configuration.AntiStatus +
+                 " antiKnockback=" + Configuration.AntiKnockback +
+                 " pvpOnly=" + Configuration.PvPOnly +
+                 " ignoreCharm=" + Configuration.IgnoreCharmFear +
+                 " mapOverlay=" + Configuration.NativeMapOverlayEnabled +
+                 " antiSamurai=" + Configuration.AntiSamurai +
+                 " diag=" + Configuration.DiagnosticLog +
+                 " blocked=" + Configuration.BlockedStatusIds.Count);
+        Log.Info("[DIAG] hooks statusMgr=" + (statusManagerHook != null) +
+                 " onLose=" + (onLoseStatus != null) +
+                 " forced=" + (forcedActionHook != null) +
+                 " knock=" + (knockbackHook != null) +
+                 " fall=" + (fallCheckHook != null) +
+                 " speed=" + (speedHook != null) +
+                 " range=" + (actionRangeHook != null) +
+                 " radius=" + (actorRadiusHook != null) +
+                 " actionEffect=" + (receiveActionEffectHook != null));
+
         Framework.Update += OnFrameworkUpdate;
         try { cameraZoom = new CameraZoom(); }
         catch (Exception ex) { Log.Warning(ex, "CameraZoom init failed."); }
     }
 
-    private byte KnockbackDetour(IntPtr actor, uint angle, uint distance, uint knockTime, uint a5, uint a6)
+    private unsafe byte KnockbackDetour(GameObject* gameObj, float rotation, float distance, float duration, byte a5, int rowData)
     {
-        if (Configuration.AntiKnockback && ShouldProtect())
+        var protect = ShouldProtect();
+        var block = Configuration.AntiKnockback && protect;
+        if (Configuration.DiagnosticLog)
+        {
+            diagKnockHits++;
+            if (block) diagKnockBlocked++;
+            var now = Environment.TickCount64;
+            if (now - diagLastKnockLogMs >= 300)
+            {
+                diagLastKnockLogMs = now;
+                Log.Info("[DIAG] KNOCKBACK actor=0x" + (gameObj != null ? gameObj->EntityId : 0u).ToString("X") +
+                         " rot=" + rotation.ToString("F2") + " dist=" + distance.ToString("F1") + " dur=" + duration.ToString("F2") +
+                         " a5=" + a5 + " row=" + rowData +
+                         " antiKnock=" + Configuration.AntiKnockback + " protect=" + protect +
+                         " => " + (block ? "BLOCK" : "pass"));
+            }
+        }
+        if (block)
             return 0;
-        return knockbackHook!.Original(actor, angle, distance, knockTime, a5, a6);
+        return knockbackHook!.Original(gameObj, rotation, distance, duration, a5, rowData);
     }
 
-    private unsafe void ClearStuckConditions()
+    private unsafe void ClearStuckConditions(string via = "")
     {
         try
         {
             var addr = Condition.Address;
             if (addr == nint.Zero) return;
+            var mask = 0;
             foreach (var flag in StuckConditionFlags)
-                *(byte*)(addr + (int)flag) = 0;
+            {
+                var p = (byte*)(addr + (int)flag);
+                if (*p != 0)
+                {
+                    mask |= 1 << (int)flag;
+                    *p = 0;
+                }
+            }
+            if (mask != 0 && Configuration.DiagnosticLog)
+            {
+                var now = Environment.TickCount64;
+                if (now - diagLastCondClearLogMs >= 200)
+                {
+                    diagLastCondClearLogMs = now;
+                    Log.Info("[DIAG] COND-CLEAR via=" + via + " bits=0x" + mask.ToString("X"));
+                }
+            }
         }
         catch (Exception ex) { Log.Debug(ex, "ClearStuckConditions skipped."); }
     }
 
-    private unsafe void NotifyStatusLost(StatusManager* manager, Status lost)
+    private unsafe void NotifyStatusLost(StatusManager* manager, Status lost, string via)
     {
         try
         {
-            ulong src;
             var tmp = lost;
-            src = *(ulong*)((byte*)&tmp + 8); // Status: StatusId(0), Param(2), RemainingTime(4), SourceObject(8)
-            onLoseStatus?.Invoke((nint)manager, lost.StatusId, lost.Param, src, 0);
+            var src = *(ulong*)((byte*)&tmp + 8);
+            diagRemovals++;
+            if (onLoseStatus != null)
+            {
+                onLoseStatus((nint)manager, lost.StatusId, lost.Param, src, 0);
+                diagOnLoseOk++;
+            }
+            else diagOnLoseErr++;
+            if (Configuration.DiagnosticLog)
+            {
+                var now = Environment.TickCount64;
+                if (!diagRemoveLogMs.TryGetValue(lost.StatusId, out var last) || now - last >= 300)
+                {
+                    diagRemoveLogMs[lost.StatusId] = now;
+                    Log.Info("[DIAG] STATUS-REMOVE id=" + lost.StatusId + " name=\"" + StatusNameOf(lost.StatusId) + "\" via=" + via +
+                             " remain=" + lost.RemainingTime.ToString("F2") + " param=" + lost.Param +
+                             " src=0x" + src.ToString("X") + " onLoseOk=" + diagOnLoseOk + " onLoseErr=" + diagOnLoseErr);
+                }
+            }
         }
-        catch (Exception ex) { Log.Debug(ex, "NotifyStatusLost skipped."); }
+        catch (Exception ex)
+        {
+            diagOnLoseErr++;
+            Log.Warning(ex, "[DIAG] NotifyStatusLost failed id=" + (uint)lost.StatusId);
+        }
     }
 
     /// <summary>DR AutoBlockStatus parity: zero matching status entries, notify game via OnLoseStatus, clear stuck condition flags.</summary>
-    private unsafe bool ScrubBlockedStatuses(StatusManager* manager)
+    private unsafe bool ScrubBlockedStatuses(StatusManager* manager, string via)
     {
         var removed = false;
+        var blocked = GetBlockedSet();
         foreach (ref var status in manager->Status)
         {
-            if (status.StatusId != 0 && Configuration.BlockedStatusIds.Contains(status.StatusId))
-            {
-                var lost = status;
-                status = default;
-                NotifyStatusLost(manager, lost);
-                removed = true;
-            }
+            if (status.StatusId == 0) continue;
+            DiagObserveStatus(status, via);
+            if (!blocked.Contains(status.StatusId)) continue;
+            var lost = status;
+            status = default;
+            NotifyStatusLost(manager, lost, via);
+            removed = true;
         }
-        if (removed) ClearStuckConditions();
+        if (removed) ClearStuckConditions(via);
         return removed;
     }
 
     private unsafe void StatusManagerUpdateDetour(StatusManager* manager)
     {
-        if (Configuration.AntiStatus && ShouldProtect() && manager != null &&
-            manager->Owner != null && ObjectTable.LocalPlayer != null &&
-            manager->Owner->EntityId == ObjectTable.LocalPlayer.EntityId)
+        var local = ObjectTable.LocalPlayer;
+        if (Configuration.DiagnosticLog) diagSmgrCalls++;
+        if (Configuration.AntiStatus && ShouldProtect() && manager != null && manager->Owner != null && local != null &&
+            manager->Owner->EntityId == local.EntityId)
         {
+            if (Configuration.DiagnosticLog) diagSmgrLocal++;
             cachedLocalManager = manager;
-            ScrubBlockedStatuses(manager);
+            ScrubBlockedStatuses(manager, "smgr");
+        }
+        else if (Configuration.DiagnosticLog)
+        {
+            if (!Configuration.AntiStatus) diagSmgrSkipDisabled++;
+            else if (!ShouldProtect()) diagSmgrSkipProtect++;
+            else if (manager == null || manager->Owner == null || local == null) diagSmgrSkipNull++;
+            else diagSmgrSkipMismatch++;
         }
         statusManagerHook!.Original(manager);
     }
@@ -319,10 +442,25 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe nint ForcedActionDetour(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6)
     {
         var local = ObjectTable.LocalPlayer;
-        if (Configuration.IgnoreCharmFear && local != null && gameObject != null &&
-            gameObject->EntityId == local.EntityId)
+        var isLocal = local != null && gameObject != null && gameObject->EntityId == local.EntityId;
+        if (Configuration.DiagnosticLog)
         {
-            ClearStuckConditions();
+            if (isLocal) diagForcedHits++; else diagForcedOther++;
+        }
+        if (isLocal && Configuration.IgnoreCharmFear)
+        {
+            if (Configuration.DiagnosticLog)
+            {
+                diagForcedSwallowed++;
+                var now = Environment.TickCount64;
+                if (now - diagLastForcedLogMs >= 300)
+                {
+                    diagLastForcedLogMs = now;
+                    Log.Info("[DIAG] FORCED-ACTION swallow local=0x" + gameObject->EntityId.ToString("X") +
+                             " dest=(" + x.ToString("F2") + "," + y.ToString("F2") + "," + z.ToString("F2") + ") arg5=" + arg5);
+                }
+            }
+            ClearStuckConditions("forced");
             return nint.Zero;
         }
         return forcedActionHook!.Original(gameObject, x, y, z, arg5, arg6);
@@ -399,26 +537,38 @@ public sealed class Plugin : IDalamudPlugin
             RunAutoHeal();
             RunAntiSamurai();
         }
-        if (!Configuration.AntiStatus || !ShouldProtect()) return;
-        try
+        DiagTrackConditions();
+        DiagTrackLiveStatuses();
+        DiagSummaryTick();
+
+        if (Configuration.AntiStatus && ShouldProtect())
         {
-            var manager = cachedLocalManager;
-            if (manager == null) return;
-            // Validate the cached pointer still belongs to the local player.
-            var local = ObjectTable.LocalPlayer;
-            if (local == null || manager->Owner == null || manager->Owner->EntityId != local.EntityId)
+            if (Configuration.DiagnosticLog) diagFrameScrubRuns++;
+            try
             {
-                cachedLocalManager = null;
-                return;
+                var manager = cachedLocalManager;
+                var local = ObjectTable.LocalPlayer;
+                if (manager == null)
+                {
+                    if (Configuration.DiagnosticLog) diagFrameScrubSkipsNull++;
+                }
+                else if (local == null || (manager->Owner != null && manager->Owner->EntityId != local.EntityId))
+                {
+                    if (Configuration.DiagnosticLog) diagFrameScrubSkipsOwner++;
+                    cachedLocalManager = null;
+                }
+                else
+                {
+                    ScrubBlockedStatuses(manager, "frame");
+                    // Clear forced-movement direction used by charm/fear/forced-march statuses.
+                    if (Configuration.IgnoreCharmFear)
+                        manager->SpecialStatusTimerOrDirection = 0f;
+                }
             }
-            ScrubBlockedStatuses(manager);
-            // Clear forced-movement direction used by charm/fear/forced-march statuses.
-            if (Configuration.IgnoreCharmFear)
-                manager->SpecialStatusTimerOrDirection = 0f;
-        }
-        catch (Exception ex)
-        {
-            Log.Debug(ex, "Frame status scrub skipped.");
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Frame status scrub skipped.");
+            }
         }
     }
 
@@ -590,6 +740,14 @@ public sealed class Plugin : IDalamudPlugin
                     Configuration.Save();
                 }
                 return;
+            case "diag":
+                Configuration.DiagnosticLog = !Configuration.DiagnosticLog;
+                Configuration.Save();
+                Log.Info("[DIAG] DiagnosticLog=" + Configuration.DiagnosticLog);
+                return;
+            case "diag-dump":
+                DumpDiagNow();
+                return;
         }
         OpenConfig();
     }
@@ -710,6 +868,156 @@ public sealed class Plugin : IDalamudPlugin
             }
         }
         catch { }
+    }
+
+    internal static void LogDiag(string msg)
+    {
+        try { Log.Info(msg); } catch { }
+    }
+
+    private HashSet<uint> GetBlockedSet()
+    {
+        var list = Configuration.BlockedStatusIds;
+        if (blockedSet == null || blockedSetCount != list.Count)
+        {
+            blockedSet = new HashSet<uint>(list);
+            blockedSetCount = list.Count;
+        }
+        return blockedSet;
+    }
+
+    private string StatusNameOf(uint id)
+    {
+        if (diagNameCache.TryGetValue(id, out var cached)) return cached;
+        var name = "?";
+        try
+        {
+            var sheet = DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
+            if (sheet != null)
+            {
+                var s = sheet.GetRow(id).Name.ToString();
+                if (!string.IsNullOrEmpty(s)) name = s;
+            }
+        }
+        catch { }
+        diagNameCache[id] = name;
+        return name;
+    }
+
+    private unsafe void DiagObserveStatus(Status status, string via)
+    {
+        if (!Configuration.DiagnosticLog || status.StatusId == 0) return;
+        var id = (uint)status.StatusId;
+        var blocked = GetBlockedSet().Contains(id);
+        var now = Environment.TickCount64;
+        if (!diagStatuses.TryGetValue(id, out var info))
+        {
+            info = new DiagStatusInfo { Id = id, Name = StatusNameOf(id), Blocked = blocked, FirstMs = now };
+            diagStatuses[id] = info;
+            Log.Info("[DIAG] STATUS-FIRST id=" + id + " name=\"" + info.Name + "\" blocked=" + blocked +
+                     (blocked ? "" : "  <== NOT IN BLOCK LIST") +
+                     " param=" + status.Param + " remain=" + status.RemainingTime.ToString("F1") + " via=" + via);
+        }
+        info.LastMs = now;
+        info.Count++;
+    }
+
+    private unsafe void DiagTrackConditions()
+    {
+        if (!Configuration.DiagnosticLog) return;
+        var now = Environment.TickCount64;
+        if (now - diagLastCondPollMs < 50) return;
+        diagLastCondPollMs = now;
+        var addr = Condition.Address;
+        if (addr == nint.Zero) return;
+        if (!diagCondReady)
+        {
+            for (var i = 0; i < diagCondState.Length; i++) diagCondState[i] = *(byte*)(addr + i) != 0;
+            diagCondReady = true;
+            return;
+        }
+        for (var i = 0; i < diagCondState.Length; i++)
+        {
+            var v = *(byte*)(addr + i) != 0;
+            if (v == diagCondState[i]) continue;
+            diagCondState[i] = v;
+            var nm = Enum.GetName(typeof(ConditionFlag), i) ?? ("#" + i);
+            Log.Info("[DIAG] COND " + i + " " + nm + " -> " + v + " pvp=" + ClientState.IsPvP);
+        }
+    }
+
+    private void DiagTrackLiveStatuses()
+    {
+        if (!Configuration.DiagnosticLog) return;
+        var now = Environment.TickCount64;
+        if (now - diagLastLiveStatusMs < 50) return;
+        diagLastLiveStatusMs = now;
+        var local = ObjectTable.LocalPlayer;
+        var list = local?.StatusList;
+        if (list == null) return;
+        diagLiveNow.Clear();
+        foreach (var st in list)
+        {
+            if (st == null || st.StatusId == 0) continue;
+            diagLiveNow.Add(st.StatusId);
+            if (diagLiveNow.Count >= 60) break;
+        }
+        var blocked = GetBlockedSet();
+        foreach (var id in diagLiveNow)
+        {
+            if (Array.IndexOf(diagLivePrev, id, 0, diagLivePrevCount) >= 0) continue;
+            Log.Info("[DIAG] LIVE-ADD id=" + id + " name=\"" + StatusNameOf(id) + "\" blocked=" + blocked.Contains(id) + " liveCount=" + diagLiveNow.Count);
+        }
+        for (var i = 0; i < diagLivePrevCount; i++)
+        {
+            var id = diagLivePrev[i];
+            if (diagLiveNow.Contains(id)) continue;
+            Log.Info("[DIAG] LIVE-DEL id=" + id + " name=\"" + StatusNameOf(id) + "\" blocked=" + blocked.Contains(id) + " liveCount=" + diagLiveNow.Count);
+        }
+        diagLivePrevCount = Math.Min(diagLiveNow.Count, diagLivePrev.Length);
+        for (var i = 0; i < diagLivePrevCount; i++) diagLivePrev[i] = diagLiveNow[i];
+    }
+
+    private unsafe void DiagSummaryTick()
+    {
+        if (!Configuration.DiagnosticLog) return;
+        var now = Environment.TickCount64;
+        if (now - diagLastSummaryMs < 5000) return;
+        diagLastSummaryMs = now;
+        var local = ObjectTable.LocalPlayer;
+        var eid = local?.EntityId ?? 0u;
+        var addr = Condition.Address;
+        var bits = "";
+        if (addr != nint.Zero)
+        {
+            foreach (var f in StuckConditionFlags)
+                bits += *(byte*)(addr + (int)f) != 0 ? "1" : "0";
+        }
+        var notBlocked = new List<string>();
+        foreach (var kv in diagStatuses)
+            if (!kv.Value.Blocked) notBlocked.Add(kv.Key + ":" + kv.Value.Name + "x" + kv.Value.Count);
+        Log.Info("[DIAG] SUMMARY v=" + PluginVersion +
+                 " pvp=" + ClientState.IsPvP + " lastPvp=" + lastInPvp + " terr=" + ClientState.TerritoryType +
+                 " local=0x" + eid.ToString("X") + " hp=" + (local != null ? local.CurrentHp + "/" + local.MaxHp : "?") +
+                 " cond=" + bits +
+                 " smgr[calls=" + diagSmgrCalls + ",local=" + diagSmgrLocal +
+                 ",skipDis=" + diagSmgrSkipDisabled + ",skipProt=" + diagSmgrSkipProtect +
+                 ",skipNull=" + diagSmgrSkipNull + ",skipMis=" + diagSmgrSkipMismatch + "]" +
+                 " frame[run=" + diagFrameScrubRuns + ",skipNull=" + diagFrameScrubSkipsNull + ",skipOwner=" + diagFrameScrubSkipsOwner + "]" +
+                 " removals=" + diagRemovals + " onLose[ok=" + diagOnLoseOk + ",err=" + diagOnLoseErr + "]" +
+                 " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
+                 " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
+                 " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
+    }
+
+    private void DumpDiagNow()
+    {
+        diagLastSummaryMs = 0;
+        DiagSummaryTick();
+        var sb = new System.Text.StringBuilder();
+        foreach (var kv in diagStatuses)
+            sb.Append(kv.Key).Append(':').Append(kv.Value.Name).Append("(blocked=").Append(kv.Value.Blocked).Append(",n=").Append(kv.Value.Count).Append(") ");
+        Log.Info("[DIAG] DUMP statuses: " + sb);
     }
 
     private void OpenConfig() => ConfigWindow.IsOpen = true;

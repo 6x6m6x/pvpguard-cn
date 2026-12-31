@@ -16,7 +16,8 @@ namespace PvPGuard;
 /// <summary>
 /// Draws hostile PvP players on the native minimap (_NaviMap / MapBase node) and the AreaMap (M key),
 /// player-centred (world delta * map scale), following KeitaToolbox's verified CN layout:
-///   minimap: origin = MapBase(cx), scale = addon.Scale * MarkerPositionScaling * AgentMap.CurrentMapSizeFactorFloat
+///   minimap: origin = MapBase(cx), scale = addon.Scale * MarkerPositionScaling * (MapBase.Width / map.Width)   [Sansflaire-verified]
+///   v1.1.28: only enemy DRG(22)/DNC(38) are drawn; out-of-radius dots are skipped (no rim clamp)
 ///   area   : origin = PlayerPin(cx), scale = addon.Scale * AreaMap.MapScale * AgentMap.CurrentMapSizeFactorFloat
 /// Enemy detection: party/alliance excluded; ActionManager.ClassifyTarget / CanUseActionOnTarget(29402)
 /// or battalion difference or IsHostile.
@@ -57,7 +58,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
         var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
 
         int objTotal = 0, charaTotal = 0, pcTotal = 0, nonPc = 0, dead = 0, partyCnt = 0;
-        int classEnemyCnt = 0, canUseCnt = 0, hostileFlagCnt = 0, diffBatCnt = 0, samples = 0;
+        int classEnemyCnt = 0, canUseCnt = 0, hostileFlagCnt = 0, diffBatCnt = 0, drgDncCnt = 0, samples = 0;
         foreach (var obj in Plugin.ObjectTable)
         {
             objTotal++;
@@ -67,6 +68,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
             var isPc = (int)obj.ObjectKind == 1; // Dalamud ObjectKind.Pc
             if (!isPc) { nonPc++; continue; }
             pcTotal++;
+            var job = bc.ClassJob.RowId;
             var ch = (Character*)bc.Address;
             if (ch == null) continue;
             var bat = ch->CharacterData.Battalion;
@@ -95,6 +97,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
             {
                 samples++;
                 diag.Append("\n[DIAG][MAP] obj eid=0x" + bc.EntityId.ToString("X") +
+                            " job=" + job +
                             " hp=" + bc.CurrentHp + "/" + bc.MaxHp +
                             " classEnemy=" + classEnemy + " canUse=" + canUse +
                             " hostileFlag=" + hostileFlag + " bat=" + bat + " localBat=" + localBat +
@@ -104,6 +107,8 @@ public sealed unsafe class NativeMapOverlay : IDisposable
             if (!hpOk) { dead++; continue; }
             if (party) { partyCnt++; continue; }
             if (!enemy) continue;
+            if (job is not (22u or 38u)) continue; // v1.1.28: only enemy DRG / DNC
+            drgDncCnt++;
             dots.Add((bc.Position, EnemyDotColor));
         }
 
@@ -113,7 +118,7 @@ public sealed unsafe class NativeMapOverlay : IDisposable
                         " objects=" + objTotal + " charas=" + charaTotal + " pcs=" + pcTotal + " nonPc=" + nonPc +
                         " dead=" + dead + " party=" + partyCnt +
                         " classEnemy=" + classEnemyCnt + " canUse=" + canUseCnt +
-                        " hostileFlag=" + hostileFlagCnt + " batDiff=" + diffBatCnt + " dots=" + dots.Count +
+                        " hostileFlag=" + hostileFlagCnt + " batDiff=" + diffBatCnt + " drgDnc=" + drgDncCnt + " dots=" + dots.Count +
                         " localBat=" + localBat + " factor=" + (agentMap != null ? F(agentMap->CurrentMapSizeFactorFloat, "F4") : "null") +
                         " pos=(" + F(local.Position.X) + "," + F(local.Position.Z) + ")");
         }
@@ -175,7 +180,9 @@ public sealed unsafe class NativeMapOverlay : IDisposable
             var middle = vp + new Vector2(node->ScreenX, node->ScreenY) + new Vector2(width, height) * (addonScale * 0.5f);
             var angle = !map.NorthLockedUp && map.CompassFrame != null ? map.CompassFrame->Rotation : 0f;
             var zoom = map.MarkerPositionScaling > 0 ? map.MarkerPositionScaling : ui->MarkerPositionScaling;
-            var scale = addonScale * zoom * agentMap->CurrentMapSizeFactorFloat;
+            // v1.1.28: Sansflaire-verified scale (px per yalm) includes the MapBase/Atk2DMap width ratio (2x on default HUD)
+            var scale = addonScale * zoom * (width / map.Width);
+            var scaleKeita = addonScale * zoom * agentMap->CurrentMapSizeFactorFloat;
             if (logNow)
             {
                 diag.Append("\n[DIAG][MAP] navi: addon=0x" + ((nint)ui).ToString("X") +
@@ -183,7 +190,8 @@ public sealed unsafe class NativeMapOverlay : IDisposable
                             " mapBaseWH=(" + F(width) + "," + F(height) + ") center=(" + F(middle.X, "F0") + "," + F(middle.Y, "F0") + ")" +
                             " R=" + F(radius, "F1") + " northLock=" + map.NorthLockedUp + " angle=" + F(angle, "F3") +
                             " zoom=" + F(zoom, "F4") + " naviMarkerScale=" + F(ui->MarkerPositionScaling, "F4") +
-                            " mapXY=(" + F(map.X) + "," + F(map.Y) + ")");
+                            " mapXY=(" + F(map.X) + "," + F(map.Y) + ")" +
+                            " scaleSans=" + F(scale, "F3") + " scaleKeita=" + F(scaleKeita, "F3"));
             }
             if (!float.IsFinite(scale) || scale < 0.01f || radius < 20f || radius > 600f)
             {
@@ -193,23 +201,16 @@ public sealed unsafe class NativeMapOverlay : IDisposable
             var draw = ImGui.GetForegroundDrawList();
             var self = new Vector2(localPos.X, localPos.Z);
             var maxR = radius - 4f;
-            int drawn = 0, clamped = 0;
+            int drawn = 0, skipped = 0;
             foreach (var d in dots)
             {
                 var p = middle + RotateScale(new Vector2(d.Pos.X, d.Pos.Z) - self, scale, angle);
-                var v = p - middle;
-                var len = v.Length();
-                if (len > maxR)
-                {
-                    if (len < 0.001f) continue;
-                    p = middle + v / len * maxR;
-                    clamped++;
-                }
+                if (Vector2.DistanceSquared(p, middle) > maxR * maxR) { skipped++; continue; }
                 draw.AddCircleFilled(p, 3.5f, d.Color, 8);
                 draw.AddCircle(p, 3.5f, 0xFF000000u, 0, 1f);
                 drawn++;
             }
-            if (logNow) diag.Append(" scale=" + F(scale, "F4") + " naviDrawn=" + drawn + " naviClamped=" + clamped);
+            if (logNow) diag.Append(" scale=" + F(scale, "F4") + " naviDrawn=" + drawn + " naviSkippedRadius=" + skipped);
             return drawn;
         }
         catch (Exception ex)

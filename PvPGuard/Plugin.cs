@@ -78,6 +78,14 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<SetStatusDelegate>? setStatusHook;
     private const string SetStatusCallSignature = "E8 ?? ?? ?? ?? 40 0A F0 48 8D 5B";
 
+    // v1.1.29: DR Runtime "Removed Limit Break position lock" parity.
+    // The hooked function applies the LB position lock as a side effect (tail call); replacing it with a
+    // plain return keeps you free to move while casting LB. (CN 7.59: two matches, ScanText uses the first.)
+    private delegate nint LimitBreakLockDelegate(nint input);
+    private Hook<LimitBreakLockDelegate>? limitBreakLockHook;
+    private const string LimitBreakLockSignature = "48 ?? ?? ?? 48 ?? ?? ?? 45 ?? ?? 33 ?? E8 ?? ?? ?? ?? 84 ?? 74";
+    private long diagLbLockBlocked;
+
     // DR parity: StatusManager.OnLoseStatus (call target of sig below) + ConditionFlags clearing.
     private delegate void OnLoseStatusDelegate(nint manager, ushort statusId, ushort statusParam, ulong sourceId, ushort stackCount);
     private OnLoseStatusDelegate? onLoseStatus;
@@ -141,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.28.0";
+    private const string PluginVersion = "1.1.29.0";
 
     private sealed class DiagStatusInfo
     {
@@ -178,7 +186,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.EnsureBlockedIds();
 
         ConfigWindow = new ConfigWindow(this);
-        nativeMapOverlay = new NativeMapOverlay(this);
+        nativeMapOverlay = new EnemyMarkerOverlay(this);
         IndicatorWindow = new IndicatorWindow(this);
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(IndicatorWindow);
@@ -228,6 +236,17 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex)
         {
             Log.Error(ex, "SetStatus hook unavailable.");
+        }
+        try
+        {
+            var lbAddr = SigScanner.ScanText(LimitBreakLockSignature);
+            limitBreakLockHook = Interop.HookFromAddress<LimitBreakLockDelegate>(lbAddr, LimitBreakLockDetour);
+            limitBreakLockHook.Enable();
+            Log.Info("[DIAG] hook LimitBreak position-lock @ 0x" + lbAddr.ToString("X"));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "LimitBreak position-lock hook unavailable; LB move-lock stays vanilla.");
         }
         try
         {
@@ -439,6 +458,12 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (removed) ClearStuckConditions(via);
         return removed;
+    }
+
+    private nint LimitBreakLockDetour(nint input)
+    {
+        if (Configuration.DiagnosticLog) diagLbLockBlocked++;
+        return input; // DR KeepInput: skip the lock side effect entirely
     }
 
     private unsafe bool IsLocalStatusManager(StatusManager* manager)
@@ -1094,6 +1119,7 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
+                 " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
     }
 
@@ -1126,6 +1152,7 @@ public sealed class Plugin : IDalamudPlugin
         actionRangeHook?.Dispose();
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
+        limitBreakLockHook?.Dispose();
         cameraZoom?.Dispose();
         nativeMapOverlay?.Dispose();
         WindowSystem.RemoveAllWindows();

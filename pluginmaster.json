@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.26.0",
+    "AssemblyVersion": "1.1.27.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.26 状态在 SetStatus 层预拦截（包写入时即置空，眩晕/止步等不再出现后再删，消除被控一下的窗口；残留 add 路径仍由 Update/帧清扫兜底，日志新增 STATUS-PREBLOCK/preBlocked）；地图绘制坐标修复同 1.1.25",
+    "Changelog": "1.1.27 取消后摇改 DR 式（ActionEffectHeader 清除 ForceAnimationLock 位后再钳 AnimationLock，含诊断 lock[]）；无跌落伤害移植 DR（钩发送包，跳跃时射线取地面并把位置包吸附到地面，配置项需开启）；屏蔽表补漏 1344 加重；诊断新增 ACTIONEFFECT/LOCK-CLAMP/LOCK-FRAME/POSPKT/FALL-SNAP",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798739122",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11126.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11126.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11126.zip"
+    "LastUpdate": "1798740840",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11127.zip"
   }
 ]

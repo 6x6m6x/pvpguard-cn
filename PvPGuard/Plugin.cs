@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.30.0";
+    private const string PluginVersion = "1.1.31.0";
 
     private sealed class DiagStatusInfo
     {
@@ -685,9 +685,14 @@ public sealed class Plugin : IDalamudPlugin
         {
             lastZoomKeyMs = now;
             var delta = plus ? 1f : -1f;
-            Configuration.CameraZoomValue = Math.Clamp(Configuration.CameraZoomValue + delta, 0.5f, 100f);
+            // v1.1.31: base on the camera's CURRENT distance so zoom hotkeys continue from
+            // wherever the mouse wheel left the camera (previously jumped back to the stored value).
+            var cur = cameraZoom?.GetDistance() ?? 0f;
+            if (cur <= 0.01f) cur = Configuration.CameraZoomValue;
+            var nv = Math.Clamp(cur + delta, 0.5f, 9999f);
+            Configuration.CameraZoomValue = nv;
             Configuration.CameraZoomEnabled = true;
-            cameraZoom?.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue, true);
+            cameraZoom?.Apply(nv, Configuration.CameraFovValue, true);
             Configuration.Save();
         }
         lastNumPlus = plus;

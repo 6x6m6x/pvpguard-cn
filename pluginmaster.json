@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.31.0",
+    "AssemblyVersion": "1.1.32.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.31 视野调整（小键盘+/-）改为以当前相机距离为基准继续调整，不再跳回初始值，上限放宽到 9999；屏蔽表补漏 3179 恐惧咆哮（对局日志确认的漏网沉默来源，1347 普通沉默此前已拦截）",
+    "Changelog": "1.1.32 防武士移除无效的防御(29054)选项，只保留职业护盾；新增魔弹射手防护：敌方机工读条魔弹射手(29415)且目标为你时自动进入防御硬吃 LB；新增保险层：PvP 内每帧清除定身/恐惧类条件位(3/28/29/63/70/72/73)，像 LB 解除移动锁一样直接解除定在原地的控制；屏蔽表补 4406",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798749831",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11131.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11131.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11131.zip"
+    "LastUpdate": "1798755817",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip"
   }
 ]

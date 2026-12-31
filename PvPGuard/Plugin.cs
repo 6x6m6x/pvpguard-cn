@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.31.0";
+    private const string PluginVersion = "1.1.32.0";
 
     private sealed class DiagStatusInfo
     {
@@ -172,7 +172,8 @@ public sealed class Plugin : IDalamudPlugin
     private long diagSmgrCalls, diagSmgrLocal, diagSmgrSkipDisabled, diagSmgrSkipProtect, diagSmgrSkipNull, diagSmgrSkipMismatch;
     private long diagFrameScrubRuns, diagFrameScrubSkipsNull, diagFrameScrubSkipsOwner;
     private long diagRemovals, diagOnLoseOk, diagOnLoseErr, diagPreBlocked, diagLastPreBlockLogMs;
-    private long diagLockClamps, diagFrameLockZeroed;
+    private long diagLockClamps, diagFrameLockZeroed, diagMchGuard, diagSafetyClears, diagLastMchLogMs;
+    private long lastMchGuardMs;
     private long diagForcedHits, diagForcedSwallowed, diagForcedOther;
     private long diagKnockHits, diagKnockBlocked;
     private long diagLastSummaryMs, diagLastKnockLogMs, diagLastForcedLogMs, diagLastCondClearLogMs, diagLastCondPollMs, diagLastLiveStatusMs;
@@ -640,7 +641,9 @@ public sealed class Plugin : IDalamudPlugin
             RunAutoPurify();
             RunAutoHeal();
             RunAntiSamurai();
+            RunMachinistGuard();
         }
+        if (ClientState.IsPvP && Configuration.AntiStatus) SafetyNetClearConditions();
         DiagTrackConditions();
         DiagTrackLiveStatuses();
         DiagSummaryTick();
@@ -934,20 +937,78 @@ public sealed class Plugin : IDalamudPlugin
         var hasKuzushi = (local.StatusList?.Any(st => st != null && st.StatusId == 3202) ?? false)
                          || (now - lastKuzushiSeenMs < 600);
         if (!hasKuzushi) return;
-        // Option: auto Guard (29054), mutually exclusive with shield actions.
-        if (Configuration.AutoGuardSamurai)
-        {
-            if (!HasAnyStatus(new uint[] { 3054, 3673 }) && TryUsePvpAction(29054))
-                lastShieldMs = now;
-            return;
-        }
-        // Default: instantly apply a user-configured shield/barrier action on Kuzushi.
+        // v1.1.32: guard (29054) removed per user test - it does NOT stop Kuzushi burst.
+        // Only job shield/barrier actions apply.
         if (string.IsNullOrWhiteSpace(Configuration.ShieldActionIds)) return;
         foreach (var part in Configuration.ShieldActionIds.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (!uint.TryParse(part.Trim(), out var id) || id == 0) continue;
             if (TryUsePvpAction(id)) { lastShieldMs = now; return; }
         }
+    }
+
+    /// <summary>v1.1.32: auto Guard when an enemy Machinist aims Marksman's Spite (29415) at us.</summary>
+    private void RunMachinistGuard()
+    {
+        if (!Configuration.AutoGuardMachinist) return;
+        var local = ObjectTable.LocalPlayer;
+        if (local == null || local.IsDead) return;
+        var now = Environment.TickCount64;
+        foreach (var obj in ObjectTable)
+        {
+            if (obj is not IBattleChara bc) continue;
+            var job = bc.ClassJob?.RowId ?? 0;
+            if (job != 31u) continue;                       // Machinist
+            if (!bc.IsCasting || bc.CastActionId != 29415u) continue;  // Marksman's Spite
+            if (bc.CastTargetObjectId != local.EntityId) continue;
+            if (now - lastMchGuardMs < 120) return;
+            if (TryUsePvpAction(29054))
+            {
+                lastMchGuardMs = now;
+                diagMchGuard++;
+                if (Configuration.DiagnosticLog && now - diagLastMchLogMs >= 300)
+                {
+                    diagLastMchLogMs = now;
+                    Log.Info("[DIAG] MCH-GUARD caster=0x" + bc.EntityId.ToString("X") +
+                             " hp=" + bc.CurrentHp + "/" + bc.MaxHp + " total=" + diagMchGuard);
+                }
+            }
+            return;
+        }
+    }
+
+    /// <summary>
+    /// v1.1.32 "hard safety net" (user request: kill stuck-in-place controls the way the LB
+    /// position-lock was killed). Even when a control status is already scrubbed, leftover
+    /// condition bits can keep the body locked; clear them unconditionally while in PvP.
+    /// </summary>
+    private unsafe void SafetyNetClearConditions()
+    {
+        try
+        {
+            var addr = Condition.Address;
+            if (addr == nint.Zero) return;
+            var cleared = 0;
+            foreach (var flag in StuckConditionFlags)
+            {
+                var p = (byte*)(addr + (int)flag);
+                if (*p != 0) { *p = 0; cleared++; }
+            }
+            if (cleared != 0)
+            {
+                diagSafetyClears += cleared;
+                if (Configuration.DiagnosticLog)
+                {
+                    var now = Environment.TickCount64;
+                    if (now - diagLastCondClearLogMs >= 200)
+                    {
+                        diagLastCondClearLogMs = now;
+                        Log.Info("[DIAG] SAFETYNET cleared=" + cleared + " total=" + diagSafetyClears);
+                    }
+                }
+            }
+        }
+        catch { }
     }
 
     private void DrawDitianMarkers()
@@ -1123,6 +1184,7 @@ public sealed class Plugin : IDalamudPlugin
                  " preBlocked=" + diagPreBlocked + " removals=" + diagRemovals + " onLose[ok=" + diagOnLoseOk + ",err=" + diagOnLoseErr + "]" +
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
+                 " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");

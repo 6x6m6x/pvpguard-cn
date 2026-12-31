@@ -74,7 +74,7 @@ public sealed class ConfigWindow : Window
             var title = "懒羊羊插件";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(title).X) / 2f);
             ImGui.TextColored(DrBlue, title);
-            var ver = "[1.1.21]";
+            var ver = "[" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?") + "]";
             ImGui.SetCursorPosX(startX + (availW - ImGui.CalcTextSize(ver).X) / 2f);
             ImGui.TextDisabled(ver);
             ImGui.Dummy(new Vector2(1f, 14f));
@@ -130,6 +130,8 @@ public sealed class ConfigWindow : Window
         Toggle2("显示状态指示器", cfg.ShowIndicator, v => cfg.ShowIndicator = v);
         Toggle2("无摔落伤害", cfg.NoFallDamage, v => cfg.NoFallDamage = v);
         Toggle2("忽略魅惑/恐惧强制动作", cfg.IgnoreCharmFear, v => cfg.IgnoreCharmFear = v);
+        Toggle2("诊断日志（排查用）", cfg.DiagnosticLog, v => cfg.DiagnosticLog = v,
+            "开关 [DIAG] 日志：状态屏蔽/条件位/强制移动/击退/地图雷达。打一把后把 dalamud.log 里 [DIAG] 行发给作者定位问题。");
     }
 
     private void DrawAntiSamurai(Configuration cfg)

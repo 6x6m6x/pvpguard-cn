@@ -18,7 +18,6 @@ using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
-using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using PvPGuard.Windows;
 
 namespace PvPGuard;
@@ -118,13 +117,6 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe delegate void ReceiveActionEffectDelegate(uint sourceID, Character* casterPtr, Vector3* targetPos, ActionEffectHandler.Header* header, nint a5, nint a6);
     private Hook<ReceiveActionEffectDelegate>? receiveActionEffectHook;
 
-    // v1.1.27: DR NoFallDamage parity - outgoing SendPacket hook (wrapper @ CN 7.59 0x4804b0)
-    private unsafe delegate bool SendPacketDelegate(nint a1, nint packet, uint a3, uint a4, bool isPrioritize);
-    private Hook<SendPacketDelegate>? sendPacketHook;
-    private const string SendPacketCallSignature = "E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B 8C 24";
-    private const string PosUpdateOpcodeSig = "C7 44 24 ?? ?? ?? ?? ?? F7 D9";
-    private const string PosUpdateInstanceOpcodeSig = "C7 44 24 ?? ?? ?? ?? ?? 48 8D 54 24 ?? 48 C7 44 24 ?? ?? ?? ?? ?? 0F 11 44 24";
-    private int posUpdateOpcode, posUpdateInstanceOpcode;
 
     private const string KnockbackSignature = "48 8B C4 57 48 81 EC ?? ?? ?? ?? 0F 29 70 ?? 0F 28 C1";
     private const string StatusManagerSignature =
@@ -149,7 +141,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.27.0";
+    private const string PluginVersion = "1.1.28.0";
 
     private sealed class DiagStatusInfo
     {
@@ -172,7 +164,7 @@ public sealed class Plugin : IDalamudPlugin
     private long diagSmgrCalls, diagSmgrLocal, diagSmgrSkipDisabled, diagSmgrSkipProtect, diagSmgrSkipNull, diagSmgrSkipMismatch;
     private long diagFrameScrubRuns, diagFrameScrubSkipsNull, diagFrameScrubSkipsOwner;
     private long diagRemovals, diagOnLoseOk, diagOnLoseErr, diagPreBlocked, diagLastPreBlockLogMs;
-    private long diagLockClamps, diagFrameLockZeroed, diagFallChecks, diagFallSnaps, diagLastFallLogMs;
+    private long diagLockClamps, diagFrameLockZeroed;
     private long diagForcedHits, diagForcedSwallowed, diagForcedOther;
     private long diagKnockHits, diagKnockBlocked;
     private long diagLastSummaryMs, diagLastKnockLogMs, diagLastForcedLogMs, diagLastCondClearLogMs, diagLastCondPollMs, diagLastLiveStatusMs;
@@ -320,22 +312,6 @@ public sealed class Plugin : IDalamudPlugin
             Log.Warning(ex, "ReceiveActionEffect hook unavailable; LB animation-lock override disabled.");
         }
 
-        try
-        {
-            var sendAddr = SigScanner.ScanText(SendPacketCallSignature);
-            sendPacketHook = Interop.HookFromAddress<SendPacketDelegate>(sendAddr, SendPacketDetour);
-            sendPacketHook.Enable();
-            var puAddr = SigScanner.ScanText(PosUpdateOpcodeSig);
-            posUpdateOpcode = Marshal.ReadInt32(puAddr + 4);
-            var puiAddr = SigScanner.ScanText(PosUpdateInstanceOpcodeSig);
-            posUpdateInstanceOpcode = Marshal.ReadInt32(puiAddr + 4);
-            Log.Info("[DIAG] hook SendPacket @ 0x" + sendAddr.ToString("X") + " posUpdateOpcode=" + posUpdateOpcode + " posUpdateInstanceOpcode=" + posUpdateInstanceOpcode);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "SendPacket hook unavailable; no-fall-damage disabled.");
-        }
-
         Log.Info("[DIAG] init v" + PluginVersion +
                  " antiStatus=" + Configuration.AntiStatus +
                  " antiKnockback=" + Configuration.AntiKnockback +
@@ -354,9 +330,7 @@ public sealed class Plugin : IDalamudPlugin
                  " speed=" + (speedHook != null) +
                  " range=" + (actionRangeHook != null) +
                  " radius=" + (actorRadiusHook != null) +
-                 " actionEffect=" + (receiveActionEffectHook != null) +
-                 " sendPacket=" + (sendPacketHook != null) +
-                 " posOpcodes=" + posUpdateOpcode + "/" + posUpdateInstanceOpcode);
+                 " actionEffect=" + (receiveActionEffectHook != null));
 
         Framework.Update += OnFrameworkUpdate;
         try { cameraZoom = new CameraZoom(); }
@@ -620,67 +594,6 @@ public sealed class Plugin : IDalamudPlugin
             }
         }
         catch (Exception ex) { Log.Debug(ex, "ReceiveActionEffect lock override skipped."); }
-    }
-
-    private static unsafe bool TryGetGround(Vector3 pos, out Vector3 ground)
-    {
-        ground = pos;
-        try
-        {
-            if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z)) return false;
-            var origin = new Vector3(pos.X, pos.Y + 0.5f, pos.Z);
-            if (BGCollisionModule.RaycastMaterialFilter(origin, -Vector3.UnitY, out var hit, 1000f) && float.IsFinite(hit.Point.Y))
-            {
-                ground = hit.Point;
-                return true;
-            }
-        }
-        catch { }
-        return false;
-    }
-
-    private unsafe bool SendPacketDetour(nint a1, nint packet, uint a3, uint a4, bool isPrioritize)
-    {
-        if (packet != 0 && (posUpdateOpcode != 0 || posUpdateInstanceOpcode != 0))
-        {
-            try
-            {
-                var opcode = *(ushort*)packet;
-                if (opcode == posUpdateOpcode || opcode == posUpdateInstanceOpcode)
-                {
-                    var jumping = Condition[(ConditionFlag)48];
-                    if (jumping && Configuration.DiagnosticLog)
-                    {
-                        diagFallChecks++;
-                        var now = Environment.TickCount64;
-                        if (now - diagLastFallLogMs >= 200)
-                        {
-                            diagLastFallLogMs = now;
-                            var p = (Vector3*)(packet + 40);
-                            Log.Info("[DIAG] POSPKT opcode=" + opcode + " len=" + *(uint*)(packet + 8) +
-                                     " pos=(" + p->X.ToString("F1") + "," + p->Y.ToString("F1") + "," + p->Z.ToString("F1") + ")" +
-                                     " noFall=" + Configuration.NoFallDamage);
-                        }
-                    }
-                    if (jumping && Configuration.NoFallDamage)
-                    {
-                        var p = (Vector3*)(packet + 40);
-                        if (TryGetGround(*p, out var ground) && MathF.Abs(ground.Y - p->Y) > 5f)
-                        {
-                            var beforeY = p->Y;
-                            p->X = ground.X;
-                            p->Y = ground.Y;
-                            p->Z = ground.Z;
-                            diagFallSnaps++;
-                            if (Configuration.DiagnosticLog && (diagFallSnaps <= 5 || diagFallSnaps % 20 == 0))
-                                Log.Info("[DIAG] FALL-SNAP opcode=" + opcode + " fromY=" + beforeY.ToString("F1") + " toY=" + ground.Y.ToString("F1") + " total=" + diagFallSnaps);
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) { Log.Debug(ex, "SendPacket no-fall skipped."); }
-        }
-        return sendPacketHook!.Original(a1, packet, a3, a4, isPrioritize);
     }
 
     private bool ShouldProtect()
@@ -1110,6 +1023,12 @@ public sealed class Plugin : IDalamudPlugin
             diagCondState[i] = v;
             var nm = Enum.GetName(typeof(ConditionFlag), i) ?? ("#" + i);
             Log.Info("[DIAG] COND " + i + " " + nm + " -> " + v + " pvp=" + ClientState.IsPvP);
+            if (v && (i is 2 or 3 or 28 or 29 or 63 or 70 or 72 or 73))
+            {
+                var blocked = GetBlockedSet();
+                var live = diagLiveNow.Count == 0 ? "none" : string.Join(",", diagLiveNow.Select(id => id + (blocked.Contains(id) ? "!" : "") + ":" + StatusNameOf(id)));
+                Log.Info("[DIAG] COND-HIT flag=" + i + " live=[" + live + "]");
+            }
         }
     }
 
@@ -1175,7 +1094,6 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
-                 " fall[checks=" + diagFallChecks + ",snaps=" + diagFallSnaps + "]" +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
     }
 
@@ -1208,7 +1126,6 @@ public sealed class Plugin : IDalamudPlugin
         actionRangeHook?.Dispose();
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
-        sendPacketHook?.Dispose();
         cameraZoom?.Dispose();
         nativeMapOverlay?.Dispose();
         WindowSystem.RemoveAllWindows();

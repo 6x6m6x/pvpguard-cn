@@ -46,7 +46,7 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; } = null!;
     private IndicatorWindow IndicatorWindow { get; init; } = null!;
     private CameraZoom? cameraZoom;
-    private NativeMapOverlay? nativeMapOverlay;
+    private EnemyMarkerOverlay? nativeMapOverlay;
     private long receiveActionEffectHits;
     private long lastZoomKeyMs;
     private bool lastNumPlus, lastNumMinus;

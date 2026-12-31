@@ -957,7 +957,7 @@ public sealed class Plugin : IDalamudPlugin
         foreach (var obj in ObjectTable)
         {
             if (obj is not IBattleChara bc) continue;
-            var job = bc.ClassJob?.RowId ?? 0;
+            var job = bc.ClassJob.RowId;
             if (job != 31u) continue;                       // Machinist
             if (!bc.IsCasting || bc.CastActionId != 29415u) continue;  // Marksman's Spite
             if (bc.CastTargetObjectId != local.EntityId) continue;

@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.33.0";
+    private const string PluginVersion = "1.1.34.0";
 
     private sealed class DiagStatusInfo
     {
@@ -626,15 +626,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] ProtectedStatusIds =
     {
         1301, // 被保护
-        1302, // 保护同伴
-        3039, // 保护
-        1308, // 至黑之夜（免死盾）
-        3054, // 防御（PvP Guard，90% 减伤）
-        3104, // 大宇宙
-        3248, // 活性
-        3171, // 金刚神髓
-        4481, // 坚石肤
-        2861, // 守护纹
+        3054, // 防御（PvP Guard）
     };
 
     private bool ShouldProtect()

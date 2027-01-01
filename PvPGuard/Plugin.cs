@@ -512,7 +512,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!Configuration.AntiStatus) diagSmgrSkipDisabled++;
             else if (!ShouldProtect()) diagSmgrSkipProtect++;
-            else if (manager == null || manager->Owner == null || local == null) diagSmgrSkipNull++;
+            else if (manager == null || manager->Owner == null || lid == 0) diagSmgrSkipNull++;
             else diagSmgrSkipMismatch++;
         }
         statusManagerHook!.Original(manager);

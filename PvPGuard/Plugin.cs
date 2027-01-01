@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.32.0";
+    private const string PluginVersion = "1.1.33.0";
 
     private sealed class DiagStatusInfo
     {
@@ -622,6 +622,21 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex) { Log.Debug(ex, "ReceiveActionEffect lock override skipped."); }
     }
 
+    // v1.1.33: targets carrying these are "protected / in guard" and excluded from auto-select.
+    private static readonly uint[] ProtectedStatusIds =
+    {
+        1301, // 被保护
+        1302, // 保护同伴
+        3039, // 保护
+        1308, // 至黑之夜（免死盾）
+        3054, // 防御（PvP Guard，90% 减伤）
+        3104, // 大宇宙
+        3248, // 活性
+        3171, // 金刚神髓
+        4481, // 坚石肤
+        2861, // 守护纹
+    };
+
     private bool ShouldProtect()
     {
         if (!Configuration.PvPOnly)
@@ -762,9 +777,12 @@ public sealed class Plugin : IDalamudPlugin
                 var bestPct = Configuration.AutoSelectHpThreshold;
                 foreach (var obj in ObjectTable)
                 {
+                    // v1.1.33: players only - skip map props/objects (ice pillars, braziers, etc.)
                     if (obj is not IBattleChara bc || obj.EntityId == local.EntityId) continue;
+                    if ((int)obj.ObjectKind != 1 || bc.ClassJob.RowId == 0) continue;
                     if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue; // never pick empty/dead
-                    if (bc.StatusList.Any(st => st.StatusId is 1301 or 1302 or 3039)) continue;
+                    // v1.1.33: skip protected / guarded / damage-immune targets (they cannot be burst)
+                    if (bc.StatusList.Any(st => ProtectedStatusIds.Contains(st.StatusId))) continue;
                     if (Configuration.AntiSamurai && Configuration.BlockTargetDitian &&
                         local.ClassJob.RowId is not (28 or 40) &&
                         bc.StatusList.Any(st => st.StatusId == 1240)) continue;

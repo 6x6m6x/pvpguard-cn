@@ -18,6 +18,8 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
     private readonly Plugin plugin;
     private readonly StringBuilder diag = new();
     private long lastDiagMs;
+    private readonly List<(Vector3 Pos, uint Job)> targetCache = new();
+    private long lastScanMs;
     private const uint TextColor = 0xFFFFFFFFu;
     // ABGR: 0xFF3B6EFF = RGB(255,110,59) 橙色(舞者)；0xFFFF6E3B = RGB(59,110,255) 蓝色(龙骑)
 
@@ -44,36 +46,44 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
         var localCh = (Character*)local.Address;
         var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
 
-        var dl = ImGui.GetForegroundDrawList();
-        int drawn = 0, offscreen = 0, sampled = 0;
-        foreach (var obj in Plugin.ObjectTable)
+        // v1.1.35: scan the object table at 100ms; draw from cache every frame (mass PvP perf).
+        var nowTick = Environment.TickCount64;
+        if (nowTick - lastScanMs >= 100)
         {
-            if (obj is not IBattleChara bc) continue;
-            if (bc.EntityId == local.EntityId) continue;
-            if ((int)obj.ObjectKind != 1) continue; // Pc only
-            var job = bc.ClassJob.RowId;
-            if (job is not (22u or 38u)) continue;  // DRG / DNC only
-            var ch = (Character*)bc.Address;
-            if (ch == null) continue;
-            if (ch->IsPartyMember || ch->IsAllianceMember) continue;
-            if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
-            var enemy = ch->IsHostile && !ch->IsFriend
-                        || ch->CharacterData.Battalion != localBat;
-            if (!enemy) continue;
-
-            var dist = Vector3.Distance(local.Position, bc.Position);
-            if (logNow && sampled < 6)
+            lastScanMs = nowTick;
+            targetCache.Clear();
+            foreach (var obj in Plugin.ObjectTable)
             {
-                sampled++;
-                diag.Append("\n[DIAG][MARK] obj eid=0x" + bc.EntityId.ToString("X") + " job=" + job +
-                            " hp=" + bc.CurrentHp + "/" + bc.MaxHp + " bat=" + ch->CharacterData.Battalion +
-                            " hostile=" + ch->IsHostile + " dist=" + dist.ToString("F0") + "m");
+                if (obj is not IBattleChara bc) continue;
+                if (bc.EntityId == local.EntityId) continue;
+                if ((int)obj.ObjectKind != 1) continue; // Pc only
+                var job = bc.ClassJob.RowId;
+                if (job is not (22u or 38u)) continue;  // DRG / DNC only
+                var ch = (Character*)bc.Address;
+                if (ch == null) continue;
+                if (ch->IsPartyMember || ch->IsAllianceMember) continue;
+                if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
+                var enemy = ch->IsHostile && !ch->IsFriend
+                            || ch->CharacterData.Battalion != localBat;
+                if (!enemy) continue;
+                targetCache.Add((bc.Position, job));
             }
-            if (!Plugin.GameGui.WorldToScreen(bc.Position + new Vector3(0f, 2.4f, 0f), out var sp)) { offscreen++; continue; }
+        }
+
+        var dl = ImGui.GetForegroundDrawList();
+        int drawn = 0, offscreen = 0;
+        foreach (var tc in targetCache)
+        {
+            var dist = Vector3.Distance(local.Position, tc.Pos);
+            if (logNow && drawn < 6)
+            {
+                diag.Append("\n[DIAG][MARK] obj job=" + tc.Job + " dist=" + dist.ToString("F0") + "m");
+            }
+            if (!Plugin.GameGui.WorldToScreen(tc.Pos + new Vector3(0f, 2.4f, 0f), out var sp)) { offscreen++; continue; }
             var p = new Vector2(sp.X, sp.Y);
-            var ring = job == 22u ? 0xFFFF6E3Bu : 0xFF3B6EFFu;   // 龙骑=蓝，舞者=橙
-            var fill = job == 22u ? 0x60FF6E3Bu : 0x603B6EFFu;
-            var label = job == 22u ? "龙骑" : "舞者";
+            var ring = tc.Job == 22u ? 0xFFFF6E3Bu : 0xFF3B6EFFu;   // 龙骑=蓝，舞者=橙
+            var fill = tc.Job == 22u ? 0x60FF6E3Bu : 0x603B6EFFu;
+            var label = tc.Job == 22u ? "龙骑" : "舞者";
             dl.AddCircleFilled(p, 15f, fill, 24);
             dl.AddCircle(p, 15f, ring, 0, 2.5f);
             dl.AddText(p + new Vector2(-18f, -36f), ring, label);
@@ -84,7 +94,7 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
         if (logNow)
         {
             diag.Append("\n[DIAG][MARK] frame pvp=" + Plugin.ClientState.IsPvP + " terr=" + Plugin.ClientState.TerritoryType +
-                        " drawn=" + drawn + " offscreen=" + offscreen);
+                        " cached=" + targetCache.Count + " drawn=" + drawn + " offscreen=" + offscreen);
             Plugin.LogDiag(diag.ToString().TrimStart('\n'));
         }
     }

@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.34.0";
+    private const string PluginVersion = "1.1.35.0";
 
     private sealed class DiagStatusInfo
     {
@@ -469,9 +469,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private unsafe bool IsLocalStatusManager(StatusManager* manager)
     {
-        var local = ObjectTable.LocalPlayer;
-        if (local == null || manager == null) return false;
-        if (manager->Owner != null) return manager->Owner->EntityId == local.EntityId;
+        if (manager == null) return false;
+        if (manager->Owner != null) return manager->Owner->EntityId == GetLocalEntityId();
         return manager == cachedLocalManager;
     }
 
@@ -500,10 +499,10 @@ public sealed class Plugin : IDalamudPlugin
 
     private unsafe void StatusManagerUpdateDetour(StatusManager* manager)
     {
-        var local = ObjectTable.LocalPlayer;
+        var lid = GetLocalEntityId();
         if (Configuration.DiagnosticLog) diagSmgrCalls++;
-        if (Configuration.AntiStatus && ShouldProtect() && manager != null && manager->Owner != null && local != null &&
-            manager->Owner->EntityId == local.EntityId)
+        if (Configuration.AntiStatus && ShouldProtect() && manager != null && manager->Owner != null && lid != 0 &&
+            manager->Owner->EntityId == lid)
         {
             if (Configuration.DiagnosticLog) diagSmgrLocal++;
             cachedLocalManager = manager;
@@ -521,8 +520,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private unsafe nint ForcedActionDetour(GameObject* gameObject, float x, float y, float z, int arg5, nint arg6)
     {
-        var local = ObjectTable.LocalPlayer;
-        var isLocal = local != null && gameObject != null && gameObject->EntityId == local.EntityId;
+        var lid = GetLocalEntityId();
+        var isLocal = lid != 0 && gameObject != null && gameObject->EntityId == lid;
         if (Configuration.DiagnosticLog)
         {
             if (isLocal) diagForcedHits++; else diagForcedOther++;
@@ -622,8 +621,22 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex) { Log.Debug(ex, "ReceiveActionEffect lock override skipped."); }
     }
 
+    // v1.1.35: cache the local player's EntityId so hot hooks avoid Dalamud wrapper traffic.
+    private uint cachedLocalEntityId;
+    private long lastLocalIdMs;
+
+    private uint GetLocalEntityId()
+    {
+        var now = Environment.TickCount64;
+        if (cachedLocalEntityId != 0 && now - lastLocalIdMs < 1000) return cachedLocalEntityId;
+        lastLocalIdMs = now;
+        var e = ObjectTable.LocalPlayer?.EntityId ?? 0u;
+        cachedLocalEntityId = e;
+        return e;
+    }
+
     // v1.1.33: targets carrying these are "protected / in guard" and excluded from auto-select.
-    private static readonly uint[] ProtectedStatusIds =
+    private static readonly System.Collections.Generic.HashSet<uint> ProtectedStatusIds = new()
     {
         1301, // 被保护
         3054, // 防御（PvP Guard）
@@ -1021,29 +1034,41 @@ public sealed class Plugin : IDalamudPlugin
         catch { }
     }
 
+    private readonly List<Vector3> ditianCache = new();
+    private long lastDitianScanMs;
+
     private void DrawDitianMarkers()
     {
         if (!Configuration.AntiSamurai || !Configuration.MarkDitian) return;
         try
         {
+            // v1.1.35: scan the object table at 100ms instead of every frame (mass PvP perf).
+            var now = Environment.TickCount64;
+            if (now - lastDitianScanMs >= 100)
+            {
+                lastDitianScanMs = now;
+                ditianCache.Clear();
+                foreach (var obj in ObjectTable)
+                {
+                    if (obj is not IBattleChara bc) continue;
+                    unsafe
+                    {
+                        var ch = (Character*)bc.Address;
+                        if (ch == null || !ch->IsHostile) continue;
+                        if (bc.StatusList != null)
+                            foreach (var st in bc.StatusList)
+                                if (st != null && st.StatusId == 1240) { ditianCache.Add(bc.Position); break; }
+                    }
+                }
+            }
+            if (ditianCache.Count == 0) return;
             var c = Configuration.DitianMarkColor;
             if (c == null || c.Length < 4) c = new float[] { 1f, 0.42f, 0.08f, 1f };
             uint color = ImGui.GetColorU32(new Vector4(c[0], c[1], c[2], c[3]));
             var dl = ImGui.GetForegroundDrawList();
-            foreach (var obj in ObjectTable)
+            foreach (var pos in ditianCache)
             {
-                if (obj is not IBattleChara bc) continue;
-                unsafe
-                {
-                    var ch = (Character*)bc.Address;
-                    if (ch == null || !ch->IsHostile) continue;
-                    bool hasDitian = false;
-                    if (bc.StatusList != null)
-                        foreach (var st in bc.StatusList)
-                            if (st != null && st.StatusId == 1240) { hasDitian = true; break; }
-                    if (!hasDitian) continue;
-                }
-                if (!GameGui.WorldToScreen(bc.Position + new Vector3(0f, 2.2f, 0f), out var sp)) continue;
+                if (!GameGui.WorldToScreen(pos + new Vector3(0f, 2.2f, 0f), out var sp)) continue;
                 dl.AddCircle(new Vector2(sp.X, sp.Y), 22f, color, 0, 3f);
                 dl.AddText(new Vector2(sp.X - 14f, sp.Y - 38f), color, "地天");
             }
@@ -1107,7 +1132,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (!Configuration.DiagnosticLog) return;
         var now = Environment.TickCount64;
-        if (now - diagLastCondPollMs < 50) return;
+        if (now - diagLastCondPollMs < 200) return;
         diagLastCondPollMs = now;
         var addr = Condition.Address;
         if (addr == nint.Zero) return;
@@ -1137,7 +1162,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (!Configuration.DiagnosticLog) return;
         var now = Environment.TickCount64;
-        if (now - diagLastLiveStatusMs < 50) return;
+        if (now - diagLastLiveStatusMs < 200) return;
         diagLastLiveStatusMs = now;
         var local = ObjectTable.LocalPlayer;
         var list = local?.StatusList;

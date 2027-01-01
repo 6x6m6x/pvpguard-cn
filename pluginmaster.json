@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.32.0",
+    "AssemblyVersion": "1.1.33.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.32 防武士移除无效的防御(29054)选项，只保留职业护盾；新增魔弹射手防护：敌方机工读条魔弹射手(29415)且目标为你时自动进入防御硬吃 LB；新增保险层：PvP 内每帧清除定身/恐惧类条件位(3/28/29/63/70/72/73)，像 LB 解除移动锁一样直接解除定在原地的控制；屏蔽表补 4406",
+    "Changelog": "1.1.33 自动选敌改良：只选敌方玩家（排除冰柱等地图物件与 NPC 物件），排除被保护/防御中/免伤盾目标（被保护、防御、至黑之夜、大宇宙、活性、金刚神髓、坚石肤、守护纹）；屏蔽表补 3175 陨石飞驰（陨石冲击伴随负面效果，3174 本体此前已拦截），定身类条件位由保险层每帧清除保证可走位",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798755817",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11132.zip"
+    "LastUpdate": "1798824107",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip"
   }
 ]

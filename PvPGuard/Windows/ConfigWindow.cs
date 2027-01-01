@@ -197,7 +197,7 @@ public sealed class ConfigWindow : Window
         ImGui.Spacing();
         Section("选敌");
         Toggle2("自动选中血量低的敌方", cfg.AutoSelectLowHp, v => cfg.AutoSelectLowHp = v,
-            "100ms 节流，仅选敌对且非队友/好友、非空血量，排除保护与地天状态。");
+            "100ms 节流；仅选敌方玩家（排除冰柱等地图物件）；排除被保护/防御中/免伤盾目标（被保护、防御、至黑之夜、大宇宙、活性、金刚神髓、坚石肤、守护纹）与地天。");
         if (cfg.AutoSelectLowHp)
         {
             var thresh = cfg.AutoSelectHpThreshold * 100f;

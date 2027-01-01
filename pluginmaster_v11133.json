@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.33.0",
+    "Description": "",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.33 自动选敌改良：只选敌方玩家（排除冰柱等地图物件与 NPC 物件），排除被保护/防御中/免伤盾目标（被保护、防御、至黑之夜、大宇宙、活性、金刚神髓、坚石肤、守护纹）；屏蔽表补 3175 陨石飞驰（陨石冲击伴随负面效果，3174 本体此前已拦截），定身类条件位由保险层每帧清除保证可走位",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798824107",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11133.zip"
+  }
+]

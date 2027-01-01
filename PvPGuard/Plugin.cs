@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.35.0";
+    private const string PluginVersion = "1.1.36.0";
 
     private sealed class DiagStatusInfo
     {
@@ -625,6 +625,11 @@ public sealed class Plugin : IDalamudPlugin
     private uint cachedLocalEntityId;
     private long lastLocalIdMs;
 
+    // v1.1.36: humanize automated actions - server can measure the delay between a status
+    // landing on us and our defensive/heal action (machine reaction <200ms is a giveaway).
+    private static readonly Random ActRand = new();
+    private long kuzushiPendingUntil, mchPendingUntil, purifyPendingUntil, healPendingUntil;
+
     private uint GetLocalEntityId()
     {
         var now = Environment.TickCount64;
@@ -917,8 +922,12 @@ public sealed class Plugin : IDalamudPlugin
         if (now - lastPurifyMs < 250) return;
         // Guard / Resilience / Weakened Guard already cover these; do not waste MP.
         if (HasAnyStatus(new uint[] { 3054, 3248, 3673 })) return;
-        if (!HasAnyStatus(PurifiableStatusIds)) return;
-        if (TryUsePvpAction(29056)) lastPurifyMs = now; // Purify
+        if (!HasAnyStatus(PurifiableStatusIds)) { purifyPendingUntil = 0; return; }
+        // v1.1.36: humanized reaction delay.
+        if (purifyPendingUntil == 0)
+            purifyPendingUntil = now + ActRand.Next(150, 400);
+        if (now < purifyPendingUntil) return;
+        if (TryUsePvpAction(29056)) { lastPurifyMs = now; purifyPendingUntil = 0; } // Purify
     }
 
     private void RunAutoHeal()
@@ -929,7 +938,11 @@ public sealed class Plugin : IDalamudPlugin
         var local = ObjectTable.LocalPlayer;
         if (local == null || local.MaxHp <= 0) return;
         var pct = (float)local.CurrentHp / local.MaxHp * 100f;
-        if (pct >= Configuration.AutoHealThreshold) return;
+        if (pct >= Configuration.AutoHealThreshold) { healPendingUntil = 0; return; }
+        // v1.1.36: humanized reaction delay (200-450ms, still inside a save-your-life window).
+        if (healPendingUntil == 0)
+            healPendingUntil = now + ActRand.Next(200, 450);
+        if (now < healPendingUntil) return;
         if (!string.IsNullOrWhiteSpace(Configuration.HealActionIds))
         {
             foreach (var part in Configuration.HealActionIds.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
@@ -959,14 +972,18 @@ public sealed class Plugin : IDalamudPlugin
         if (now - lastShieldMs < 120) return;
         var hasKuzushi = (local.StatusList?.Any(st => st != null && st.StatusId == 3202) ?? false)
                          || (now - lastKuzushiSeenMs < 600);
-        if (!hasKuzushi) return;
+        if (!hasKuzushi) { kuzushiPendingUntil = 0; return; }
+        // v1.1.36: wait a human-plausible 400-900ms after Kuzushi lands before reacting.
+        if (kuzushiPendingUntil == 0)
+            kuzushiPendingUntil = now + ActRand.Next(400, 900);
+        if (now < kuzushiPendingUntil) return;
         // v1.1.32: guard (29054) removed per user test - it does NOT stop Kuzushi burst.
         // Only job shield/barrier actions apply.
         if (string.IsNullOrWhiteSpace(Configuration.ShieldActionIds)) return;
         foreach (var part in Configuration.ShieldActionIds.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             if (!uint.TryParse(part.Trim(), out var id) || id == 0) continue;
-            if (TryUsePvpAction(id)) { lastShieldMs = now; return; }
+            if (TryUsePvpAction(id)) { lastShieldMs = now; kuzushiPendingUntil = 0; return; }
         }
     }
 
@@ -985,9 +1002,14 @@ public sealed class Plugin : IDalamudPlugin
             if (!bc.IsCasting || bc.CastActionId != 29415u) continue;  // Marksman's Spite
             if (bc.CastTargetObjectId != local.EntityId) continue;
             if (now - lastMchGuardMs < 120) return;
+            // v1.1.36: humanized reaction delay inside the LB cast window.
+            if (mchPendingUntil == 0)
+                mchPendingUntil = now + ActRand.Next(300, 700);
+            if (now < mchPendingUntil) return;
             if (TryUsePvpAction(29054))
             {
                 lastMchGuardMs = now;
+                mchPendingUntil = 0;
                 diagMchGuard++;
                 if (Configuration.DiagnosticLog && now - diagLastMchLogMs >= 300)
                 {

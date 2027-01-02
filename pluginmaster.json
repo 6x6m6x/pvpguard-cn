@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.50.0",
+    "AssemblyVersion": "1.1.51.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.50 防打断修复：自动选敌不再抢玩家操作——仅在当前目标为空/死亡时补选，已有存活目标不再重设；施法/排队/动画锁/刚用动作后600ms内一律不切目标；切目标加800ms节流。彻底解决手动放技能被打断（含无指向性技能）",
+    "Changelog": "1.1.51：①修复近战冲人群开不出技能——选中拦截范围从整个拒绝名单收窄为仅地天(1240)目标，手动选择防御/星云等目标不再被拦；②修复无指向性技能/自身技能被AutoCancelCast误打断（仅目标真死亡才取消读条）；③防武士新增白魔：白魔(24)加入白名单与学者/贤者同级（不屏蔽地天武士）；④新增白魔专属自然的祝福(29228)反制斩铁剑(29537)：武士释放斩铁剑瞬间自动对武士释放使其变形丢失LB",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798876325",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11150.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11150.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11150.zip"
+    "LastUpdate": "1798908271",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11151.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11151.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11151.zip"
   }
 ]

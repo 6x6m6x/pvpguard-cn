@@ -151,7 +151,9 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
         Toggle2("地天武士不可选中", cfg.BlockTargetDitian, v => cfg.BlockTargetDitian = v,
-            "自动选敌与Tab/残留选中跳过带地天(1240)的武士；每帧取消残留选中（手选的目标除外）；学者/贤者自动排除。手选目标权限高于所有自动选择。");
+            "自动选敌与Tab/残留选中跳过带地天(1240)的武士；每帧取消残留选中（手选的目标除外）。白魔(24)/学者(28)/贤者(40)为白名单：不屏蔽地天武士，可调戏武士。手选目标权限高于所有自动选择。");
+        Toggle2("自然的祝福反制斩铁剑(白魔)", cfg.AutoMiracleSamurai, v => cfg.AutoMiracleSamurai = v,
+            "仅白魔(特职24)：武士释放斩铁剑(29537)的瞬间自动对其释放自然的祝福(29228)，使其变形失控丢失斩铁剑。白魔同时加入白名单（不屏蔽地天武士）。");
         Toggle2("魔弹射手防护", cfg.AutoGuardMachinist, v => cfg.AutoGuardMachinist = v,
             "敌方机工读条魔弹射手(29415)且目标是你时，自动进入防御(29054)硬吃 LB。");
         DrawJobSelector(cfg);

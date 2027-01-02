@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Interface.Windowing;
 using Dalamud.Bindings.ImGui;
@@ -197,7 +198,34 @@ public sealed class ConfigWindow : Window
         ImGui.Spacing();
         Section("选敌");
         Toggle2("自动选中血量低的敌方", cfg.AutoSelectLowHp, v => cfg.AutoSelectLowHp = v,
-            "100ms 节流；仅选敌方玩家（排除冰柱等地图物件，不会去打物品）；只排除被保护(1301)与防御中(3054)的目标及地天武士。");
+            "分层优先级：①勾选职业(血量最低) → ②未保护的龙骑/舞者 → ③未保护的远程职业 → ④就近兜底。地图物件永不入选；被标记过(防御/地天/被保护)的目标永久拒绝并自动切换到下一位。");
+
+        if (cfg.AutoSelectLowHp)
+        {
+            ImGui.TextUnformatted("自动索敌职业（多选，仅第①层生效）：");
+            ImGui.Indent(14f);
+            (string Name, uint Id)[] jobList =
+            {
+                ("骑士",19),("战士",21),("暗黑",32),("绝枪",37),
+                ("白魔",24),("学者",28),("占星",33),("贤者",40),
+                ("武僧",20),("龙骑",22),("忍者",30),("武士",34),("镰刀",39),("蛇剑",41),
+                ("吟游",23),("机工",31),("舞者",38),
+                ("黑魔",25),("召唤",27),("赤魔",35),("画家",42),
+            };
+            cfg.AutoTargetJobIds ??= new List<uint>();
+            for (var i = 0; i < jobList.Length; i++)
+            {
+                if (i % 6 != 0) ImGui.SameLine();
+                var on = cfg.AutoTargetJobIds.Contains(jobList[i].Id);
+                if (ImGui.Checkbox(jobList[i].Name, ref on))
+                {
+                    if (on) cfg.AutoTargetJobIds.Add(jobList[i].Id);
+                    else cfg.AutoTargetJobIds.Remove(jobList[i].Id);
+                    cfg.Save();
+                }
+            }
+            ImGui.Unindent(14f);
+        }
         if (cfg.AutoSelectLowHp)
         {
             var thresh = cfg.AutoSelectHpThreshold * 100f;

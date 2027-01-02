@@ -151,7 +151,7 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
         Toggle2("地天武士不可选中", cfg.BlockTargetDitian, v => cfg.BlockTargetDitian = v,
-            "自动选敌与Tab/残留选中跳过带地天(1240)的武士；每帧取消残留选中；学者/贤者自动排除。（v1.1.47 起 v1.1.46 的底层选目标拦截因崩溃已回退）");
+            "自动选敌与Tab/残留选中跳过带地天(1240)的武士；每帧取消残留选中（手选的目标除外）；学者/贤者自动排除。手选目标权限高于所有自动选择。");
         Toggle2("魔弹射手防护", cfg.AutoGuardMachinist, v => cfg.AutoGuardMachinist = v,
             "敌方机工读条魔弹射手(29415)且目标是你时，自动进入防御(29054)硬吃 LB。");
         DrawJobSelector(cfg);
@@ -198,7 +198,7 @@ public sealed class ConfigWindow : Window
         ImGui.Spacing();
         Section("选敌");
         Toggle2("自动选中血量低的敌方", cfg.AutoSelectLowHp, v => cfg.AutoSelectLowHp = v,
-            "分层优先级：①勾选职业(血量最低) → ②未保护的龙骑/舞者 → ③未保护的远程职业 → ④就近兜底。地图物件永不入选；被标记过(防御/地天/被保护)的目标永久拒绝并自动切换到下一位。");
+            "分层优先级：①勾选职业(血量最低) → ②未保护的龙骑/舞者 → ③未保护的远程职业 → ④就近兜底。地图物件永不入选；被标记过(防御/地天/被保护)的目标永久拒绝并自动切换到下一位。手选目标(点击/Tab)权限最高：手选目标仍是当前目标时自动选敌完全让位，不覆盖不切换。");
 
         if (cfg.AutoSelectLowHp)
         {

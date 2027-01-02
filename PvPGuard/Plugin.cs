@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.42.0";
+    private const string PluginVersion = "1.1.43.0";
 
     private sealed class DiagStatusInfo
     {
@@ -667,7 +667,7 @@ public sealed class Plugin : IDalamudPlugin
                     foreach (var st in cur.StatusList)
                     {
                         if (st == null) continue;
-                        if (st.StatusId is 1240u or 1301u or 3054u or 394u or 1308u or 895u)
+                        if (st.StatusId is 1240u or 1301u or 3054u or 394u or 895u)
                         { rejectedAutoTargetIds.Add(cur.EntityId); break; }
                     }
             }
@@ -695,14 +695,14 @@ public sealed class Plugin : IDalamudPlugin
                         var sid = st.StatusId;
                         if (sid == 1240) hasDitian = true;
                         else if (sid is 1301u or 3054u) isProtected = true;
-                        else if (sid is 394u or 1308u or 895u) hasInvuln = true; // 骑士无敌10s / 至黑之夜免死护盾 / 出生点无敌
+                        else if (sid is 394u or 895u) hasInvuln = true; // 真无敌：骑士LB神圣领域10s(394) / 出生点(895)；1308等护盾类不算
                         if (hasDitian && isProtected && hasInvuln) break;
                     }
                 var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
                 if (!enemy) continue;
 
                 // Any candidate currently carrying a mark is permanently rejected.
-                // v1.1.41/42: PLD invuln (394), Living Dead shield (1308), spawn invuln (895) also rejected.
+                // v1.1.43: true invuln only - PLD 394 / spawn 895 (shields like 1308 excluded).
                 if (hasDitian || isProtected || hasInvuln) rejectedAutoTargetIds.Add(bc.EntityId);
 
                 if (hasDitian && Configuration.MarkDitian) ditianCache.Add(bc.Position);

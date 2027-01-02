@@ -283,6 +283,17 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Error(ex, "Forced-action hook unavailable.");
         }
+        try
+        {
+            var shtAddr = SigScanner.ScanText(SetHardTargetSignature);
+            setHardTargetHook = Interop.HookFromAddress<SetHardTargetDelegate>(shtAddr, SetHardTargetDetour);
+            setHardTargetHook.Enable();
+            Log.Info("[DIAG] hook TargetSystem.SetHardTarget @ 0x" + shtAddr.ToString("X"));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "SetHardTarget hook unavailable; manual samurai selection stays vanilla.");
+        }
 
         // --- v1.0.9 optional tuning hooks: independently guarded, never break existing protection ---
         try
@@ -459,6 +470,30 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (removed) ClearStuckConditions(via);
         return removed;
+    }
+
+    private unsafe bool SetHardTargetDetour(TargetSystem* self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5)
+    {
+        try
+        {
+            if (hardTargetObject != null && Configuration.BlockTargetDitian && Configuration.AntiSamurai &&
+                hardTargetObject->ObjectKind == ObjectKind.Pc)
+            {
+                var ch = (Character*)hardTargetObject;
+                var smgr = ch->GetStatusManager();
+                if (smgr != null)
+                    for (var k = 0; k < 60; k++)
+                        if (smgr->Status[k].StatusId == 1240)
+                        {
+                            diagHardTargetBlocked++;
+                            if (Configuration.DiagnosticLog && diagHardTargetBlocked % 20 == 1)
+                                Log.Info("[DIAG] HARD-TARGET-BLOCK chiten eid=0x" + hardTargetObject->EntityId.ToString("X") + " total=" + diagHardTargetBlocked);
+                            return false; // selection never happens
+                        }
+            }
+        }
+        catch (Exception ex) { Log.Debug(ex, "SetHardTarget detour check skipped."); }
+        return setHardTargetHook!.Original(self, hardTargetObject, ignoreTargetModes, a4, a5);
     }
 
     private nint LimitBreakLockDetour(nint input)
@@ -1314,6 +1349,7 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
+                 " hardBlock=" + diagHardTargetBlocked +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
@@ -1349,6 +1385,7 @@ public sealed class Plugin : IDalamudPlugin
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
         limitBreakLockHook?.Dispose();
+        setHardTargetHook?.Dispose();
         cameraZoom?.Dispose();
         nativeMapOverlay?.Dispose();
         WindowSystem.RemoveAllWindows();

@@ -160,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.49.0";
+    private const string PluginVersion = "1.1.50.0";
 
     private sealed class DiagStatusInfo
     {
@@ -687,6 +687,10 @@ public sealed class Plugin : IDalamudPlugin
     private bool suppressManualCapture; // true only while our own auto-select writes TargetManager.Target
     private long diagManualHold;
     private long diagManualTargets;
+    // v1.1.50: action-usage tracking so target switching never interrupts the player's inputs.
+    private ushort lastActionSeqSeen;
+    private long lastActionSeqAtMs;
+    private long diagAutoSkip;
 
     internal readonly List<ScanEnemy> markerEnemies = new();   // enemy DRG/DNC for screen markers
     internal readonly List<Vector3> ditianCache = new();       // enemy samurai with 地天 1240
@@ -952,29 +956,67 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         // 4. Auto-select lowest-HP% hostile player from the shared 100ms pointer scan (v1.1.39).
-        // v1.1.49: hand-picked target is king - while the player's manual target is still the current
-        // target, auto-select yields completely (no override, no re-switch).
+        // v1.1.49: hand-picked target is king.
+        // v1.1.50: never fight the player's hands. Auto-select only FILLS an empty/dead target; a living
+        // selectable target is never re-set, and no switch happens while the player is mid-action
+        // (any action used recently / casting / queued / animation lock) - so skills are never interrupted.
         if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100)
         {
             lastSelectCheckMs = now;
-            var wantsSwitch = cachedBest != null && TargetManager.Target?.EntityId != cachedBest.EntityId;
-            var holdingManual = manualTargetEntityId != 0 &&
-                                TargetManager.Target?.EntityId == manualTargetEntityId;
+            try
+            {
+                var am = ActionManager.Instance();
+                if (am != null)
+                {
+                    var seq = am->LastUsedActionSequence;
+                    if (seq != lastActionSeqSeen) { lastActionSeqSeen = seq; lastActionSeqAtMs = now; }
+                }
+            }
+            catch { }
+            var cur = TargetManager.Target;
+            var curValid = cur is IBattleChara cbc && cbc.CurrentHp > 0 && cbc.IsTargetable;
+            var wantsSwitch = cachedBest != null && cur?.EntityId != cachedBest.EntityId;
+            var holdingManual = manualTargetEntityId != 0 && cur?.EntityId == manualTargetEntityId;
             if (holdingManual)
             {
                 if (wantsSwitch) diagManualHold++;
             }
-            else if (wantsSwitch)
+            else if (wantsSwitch && !curValid && now - lastAutoTargetSwitchMs >= 800 && !IsBusyForTargetSwitch(now))
             {
                 try
                 {
                     suppressManualCapture = true;
                     TargetManager.Target = cachedBest;
+                    lastAutoTargetSwitchMs = now;
                 }
                 catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
                 finally { suppressManualCapture = false; }
             }
+            else if (wantsSwitch && (curValid || IsBusyForTargetSwitch(now)))
+            {
+                diagAutoSkip++;
+            }
         }
+    }
+
+    /// <summary>v1.1.50: true while the player is mid-action so an auto target switch can never eat an input.</summary>
+    private unsafe bool IsBusyForTargetSwitch(long now)
+    {
+        try
+        {
+            if (lastActionSeqAtMs != 0 && now - lastActionSeqAtMs < 600) return true; // any action used in the last 600ms
+            var am = ActionManager.Instance();
+            if (am != null)
+            {
+                if (am->AnimationLock > 0.05f) return true;
+                if (am->ActionQueued) return true;
+                if (am->CastTimeTotal > 0f && am->CastTimeElapsed < am->CastTimeTotal) return true;
+            }
+            var local = ObjectTable.LocalPlayer;
+            if (local != null && (local.IsCasting || local.IsCasting2)) return true;
+        }
+        catch { }
+        return false;
     }
 
     private void OnCommand(string command, string args)
@@ -1388,7 +1430,7 @@ public sealed class Plugin : IDalamudPlugin
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
                  " execBlock=" + diagExecCmdBlocked +
-                 " manualHold=" + diagManualHold + " manualPick=" + diagManualTargets +
+                 " manualHold=" + diagManualHold + " manualPick=" + diagManualTargets + " autoSkip=" + diagAutoSkip +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");

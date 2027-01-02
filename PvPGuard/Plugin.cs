@@ -631,7 +631,7 @@ public sealed class Plugin : IDalamudPlugin
     private IBattleChara? cachedBest;
     private long lastSharedScanMs;
 
-    private void SharedScanPvP()
+    private unsafe void SharedScanPvP()
     {
         var now = Environment.TickCount64;
         if (now - lastSharedScanMs < 100) return;

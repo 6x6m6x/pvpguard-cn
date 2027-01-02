@@ -1013,7 +1013,7 @@ public sealed class Plugin : IDalamudPlugin
                 if (am->CastTimeTotal > 0f && am->CastTimeElapsed < am->CastTimeTotal) return true;
             }
             var local = ObjectTable.LocalPlayer;
-            if (local != null && (local.IsCasting || local.IsCasting2)) return true;
+            if (local != null && local.IsCasting) return true;
         }
         catch { }
         return false;

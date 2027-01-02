@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.44.0";
+    private const string PluginVersion = "1.1.45.0";
 
     private sealed class DiagStatusInfo
     {
@@ -667,7 +667,7 @@ public sealed class Plugin : IDalamudPlugin
                     foreach (var st in cur.StatusList)
                     {
                         if (st == null) continue;
-                        if (st.StatusId is 1240u or 1301u or 3054u or 394u or 895u or 3039u)
+                        if (st.StatusId is 1240u or 1301u or 3054u or 394u or 895u or 3039u or 3051u)
                         { rejectedAutoTargetIds.Add(cur.EntityId); break; }
                     }
             }
@@ -687,7 +687,7 @@ public sealed class Plugin : IDalamudPlugin
                 if (ch == null) continue;
                 if (ch->IsPartyMember || ch->IsAllianceMember || ch->IsFriend) continue;
                 var job = bc.ClassJob.RowId;
-                bool hasDitian = false, isProtected = false, hasInvuln = false;
+                bool hasDitian = false, isProtected = false, hasInvuln = false, hasNebula = false;
                 if (bc.StatusList != null)
                     foreach (var st in bc.StatusList)
                     {
@@ -695,15 +695,16 @@ public sealed class Plugin : IDalamudPlugin
                         var sid = st.StatusId;
                         if (sid == 1240) hasDitian = true;
                         else if (sid is 1301u or 3054u) isProtected = true;
-                        else if (sid is 394u or 895u or 3039u) hasInvuln = true; // 骑士LB神圣领域10s(394) / 出生点(895) / 黑骑LB不死救赎(3039, 免死+吸血，打它浪费火力)
+                        else if (sid is 394u or 895u or 3039u) hasInvuln = true; // 骑士LB神圣领域10s(394) / 出生点(895) / 黑骑LB不死救赎(3039, 免死+吸血)
+                        else if (sid == 3051u) hasNebula = true;                 // 绝枪星云反伤，打它反死自己
                         if (hasDitian && isProtected && hasInvuln) break;
                     }
                 var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
                 if (!enemy) continue;
 
                 // Any candidate currently carrying a mark is permanently rejected.
-                // v1.1.43: true invuln only - PLD 394 / spawn 895 (shields like 1308 excluded).
-                if (hasDitian || isProtected || hasInvuln) rejectedAutoTargetIds.Add(bc.EntityId);
+                // v1.1.43-45: true invuln/immortal (394/895/3039) + Nebula reflect (3051) rejected.
+                if (hasDitian || isProtected || hasInvuln || hasNebula) rejectedAutoTargetIds.Add(bc.EntityId);
 
                 if (hasDitian && Configuration.MarkDitian) ditianCache.Add(bc.Position);
                 if (wantMarkers && job is 22u or 38u)

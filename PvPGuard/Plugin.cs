@@ -296,7 +296,8 @@ public sealed class Plugin : IDalamudPlugin
         }
         try
         {
-            var execAddr = (nint)GameMain.Addresses.ExecuteCommand;
+            var execAddr = GameMain.Addresses.ExecuteCommand.Value;
+            if (execAddr == 0) throw new InvalidOperationException("CS ExecuteCommand address not resolved.");
             executeCommandHook = Interop.HookFromAddress<ExecuteCommandDelegate>(execAddr, ExecuteCommandDetour);
             executeCommandHook.Enable();
             Log.Info("[DIAG] hook ExecuteCommand @ 0x" + execAddr.ToString("X"));

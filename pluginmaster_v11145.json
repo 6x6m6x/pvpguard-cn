@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.45.0",
+    "Description": "",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.45 自动索敌拒绝名单新增：带星云(3051, 绝枪反伤状态)的敌人永不被选中，当前目标开星云也自动切换；防御/被保护/无敌/不死救赎/星云均永久拒绝",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798857091",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11145.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11145.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11145.zip"
+  }
+]

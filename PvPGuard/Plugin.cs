@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.38.0";
+    private const string PluginVersion = "1.1.39.0";
 
     private sealed class DiagStatusInfo
     {
@@ -621,6 +621,92 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex) { Log.Debug(ex, "ReceiveActionEffect lock override skipped."); }
     }
 
+    // v1.1.39: one shared 100ms pointer-scan replaces three separate Dalamud object-table walks.
+    internal readonly record struct ScanEnemy(Vector3 Pos, uint Job, uint EntityId, float HpPct);
+
+    internal readonly List<ScanEnemy> markerEnemies = new();   // enemy DRG/DNC for screen markers
+    internal readonly List<Vector3> ditianCache = new();       // enemy samurai with 地天 1240
+    internal uint scanBestEnemyId;                             // lowest-HP valid auto-target
+    internal float scanBestEnemyPct = 1f;
+    private long lastSharedScanMs;
+
+    private unsafe void SharedScanPvP()
+    {
+        var now = Environment.TickCount64;
+        if (now - lastSharedScanMs < 100) return;
+        lastSharedScanMs = now;
+        try
+        {
+            markerEnemies.Clear();
+            ditianCache.Clear();
+            scanBestEnemyId = 0;
+            scanBestEnemyPct = Configuration.AutoSelectHpThreshold;
+
+            var local = ObjectTable.LocalPlayer;
+            if (local == null) return;
+            var localId = local.EntityId;
+            float bestPct = 1f;
+            uint bestId = 0;
+            var localCh = (Character*)local.Address;
+            var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
+            var localJob = local.ClassJob.RowId;
+            var isDotJob = localJob is 28 or 40;
+            var rangeSq = Configuration.AutoSelectRange * Configuration.AutoSelectRange;
+            var wantMarkers = Configuration.NativeMapOverlayEnabled && ClientState.IsPvP;
+            var wantAuto = Configuration.AutoSelectLowHp;
+
+            var gom = GameObjectManager.Instance();
+            if (gom == null) return;
+            var arr = gom->Objects._indexSorted;
+            for (var i = 0; i < 200; i++)   // slots 0-199 = networked BattleCharas
+            {
+                var go = arr[i].Value;
+                if (go == null || go->EntityId == localId) continue;
+                if (go->ObjectKind != ObjectKind.Pc) continue;
+                var bc = (BattleChara*)go;
+                if (bc->CurrentHp <= 0 || bc->MaxHp <= 0) continue;
+                var ch = (Character*)bc;
+                if (ch->IsPartyMember || ch->IsAllianceMember || ch->IsFriend) continue;
+                var job = bc->ClassJob.RowId;
+                var smgr = ch->GetStatusManager();
+                bool hasDitian = false, isProtected = false;
+                if (smgr != null)
+                {
+                    for (var k = 0; k < 60; k++)
+                    {
+                        var sid = smgr->Status[k].StatusId;
+                        if (sid == 0) continue;
+                        if (sid == 1240) hasDitian = true;
+                        else if (sid is 1301u or 3054u) isProtected = true;
+                        if (hasDitian && isProtected) break;
+                    }
+                }
+                var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
+
+                if (hasDitian && enemy && Configuration.MarkDitian)
+                    ditianCache.Add(bc->Position);
+                if (enemy && wantMarkers && job is 22u or 38u)
+                    markerEnemies.Add(new ScanEnemy(bc->Position, job, go->EntityId,
+                        (float)bc->CurrentHp / bc->MaxHp));
+                if (enemy && wantAuto && !isProtected &&
+                    !(Configuration.AntiSamurai && Configuration.BlockTargetDitian && !isDotJob && hasDitian))
+                {
+                    var dx = bc->Position.X - local.Position.X;
+                    var dy = bc->Position.Y - local.Position.Y;
+                    var dz = bc->Position.Z - local.Position.Z;
+                    if (dx*dx + dy*dy + dz*dz <= rangeSq)
+                    {
+                        var pct = (float)bc->CurrentHp / bc->MaxHp;
+                        if (pct < bestPct) { bestPct = pct; bestId = go->EntityId; }
+                    }
+                }
+            }
+            scanBestEnemyId = bestId;
+            scanBestEnemyPct = bestPct;
+        }
+        catch (Exception ex) { Log.Debug(ex, "Shared scan skipped."); }
+    }
+
     // v1.1.35: cache the local player's EntityId so hot hooks avoid Dalamud wrapper traffic.
     private uint cachedLocalEntityId;
     private long lastLocalIdMs;
@@ -657,6 +743,7 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        SharedScanPvP();
         ApplyZoomHotkey();
         if (Configuration.CameraZoomEnabled && cameraZoom != null)
             cameraZoom.Apply(Configuration.CameraZoomValue, Configuration.CameraFovValue);
@@ -777,37 +864,20 @@ public sealed class Plugin : IDalamudPlugin
             catch (Exception ex) { Log.Debug(ex, "AnimationLock tweak skipped."); }
         }
 
-        // 4. Auto-select lowest-HP% hostile player (skip protected / dead / out of range).
-        if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100 && ObjectTable.LocalPlayer is { } local)
+        // 4. Auto-select lowest-HP% hostile player from the shared 100ms pointer scan (v1.1.39).
+        if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100)
         {
             lastSelectCheckMs = now;
-            try
+            if (scanBestEnemyId != 0 && scanBestEnemyPct <= Configuration.AutoSelectHpThreshold)
             {
-                IBattleChara? best = null;
-                var bestPct = Configuration.AutoSelectHpThreshold;
-                foreach (var obj in ObjectTable)
+                try
                 {
-                    // v1.1.33: players only - skip map props/objects (ice pillars, braziers, etc.)
-                    if (obj is not IBattleChara bc || obj.EntityId == local.EntityId) continue;
-                    if ((int)obj.ObjectKind != 1 || bc.ClassJob.RowId == 0) continue;
-                    if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue; // never pick empty/dead
-                    // v1.1.33: skip protected / guarded / damage-immune targets (they cannot be burst)
-                    if (bc.StatusList.Any(st => ProtectedStatusIds.Contains(st.StatusId))) continue;
-                    if (Configuration.AntiSamurai && Configuration.BlockTargetDitian &&
-                        local.ClassJob.RowId is not (28 or 40) &&
-                        bc.StatusList.Any(st => st.StatusId == 1240)) continue;
-                    var go = (Character*)bc.Address;
-                    if (go == null) continue;
-                    if (go->IsPartyMember || go->IsAllianceMember || go->IsFriend) continue; // no allies
-                    if (!go->IsHostile) continue; // hostile only
-                    if (Vector3.Distance(local.Position, bc.Position) > Configuration.AutoSelectRange) continue;
-                    var pct = (float)bc.CurrentHp / bc.MaxHp;
-                    if (pct < bestPct) { bestPct = pct; best = bc; }
+                    if (TargetManager.Target?.EntityId != scanBestEnemyId &&
+                        ObjectTable.SearchById(scanBestEnemyId) is IBattleChara best)
+                        TargetManager.Target = best;
                 }
-                if (best != null && TargetManager.Target?.EntityId != best.EntityId)
-                    TargetManager.Target = best;
+                catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
             }
-            catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
         }
     }
 
@@ -1056,33 +1126,11 @@ public sealed class Plugin : IDalamudPlugin
         catch { }
     }
 
-    private readonly List<Vector3> ditianCache = new();
-    private long lastDitianScanMs;
-
     private void DrawDitianMarkers()
     {
         if (!Configuration.AntiSamurai || !Configuration.MarkDitian) return;
         try
         {
-            // v1.1.35: scan the object table at 100ms instead of every frame (mass PvP perf).
-            var now = Environment.TickCount64;
-            if (now - lastDitianScanMs >= 100)
-            {
-                lastDitianScanMs = now;
-                ditianCache.Clear();
-                foreach (var obj in ObjectTable)
-                {
-                    if (obj is not IBattleChara bc) continue;
-                    unsafe
-                    {
-                        var ch = (Character*)bc.Address;
-                        if (ch == null || !ch->IsHostile) continue;
-                        if (bc.StatusList != null)
-                            foreach (var st in bc.StatusList)
-                                if (st != null && st.StatusId == 1240) { ditianCache.Add(bc.Position); break; }
-                    }
-                }
-            }
             if (ditianCache.Count == 0) return;
             var c = Configuration.DitianMarkColor;
             if (c == null || c.Length < 4) c = new float[] { 1f, 0.42f, 0.08f, 1f };

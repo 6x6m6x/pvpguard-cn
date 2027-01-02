@@ -78,12 +78,9 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<SetStatusDelegate>? setStatusHook;
     private const string SetStatusCallSignature = "E8 ?? ?? ?? ?? 40 0A F0 48 8D 5B";
 
-    // v1.1.46: real "cannot be selected" for Chiten samurai - hook TargetSystem.SetHardTarget so
-    // manual clicks / tab-targeting on a guarded samurai simply fail (DR AutoBlockTargetInPVP parity).
-    private unsafe delegate bool SetHardTargetDelegate(nint self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5);
-    private Hook<SetHardTargetDelegate>? setHardTargetHook;
-    private const string SetHardTargetSignature = "E8 ?? ?? ?? ?? 48 3B C7 75 ?? 32 C0";
-    private long diagHardTargetBlocked;
+    // v1.1.47: SetHardTarget hook REMOVED - its signature matched a wrong address on the CN client and the
+    // detour crashed the game (AccessViolationException) on first call when entering the world. Anti-samurai
+    // protection reverts to the safe per-frame auto-target rejection (no native hook).
 
     // v1.1.29: DR Runtime "Removed Limit Break position lock" parity.
     // The hooked function applies the LB position lock as a side effect (tail call); replacing it with a
@@ -156,7 +153,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.46.0";
+    private const string PluginVersion = "1.1.47.0";
 
     private sealed class DiagStatusInfo
     {
@@ -289,17 +286,6 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception ex)
         {
             Log.Error(ex, "Forced-action hook unavailable.");
-        }
-        try
-        {
-            var shtAddr = SigScanner.ScanText(SetHardTargetSignature);
-            setHardTargetHook = Interop.HookFromAddress<SetHardTargetDelegate>(shtAddr, SetHardTargetDetour);
-            setHardTargetHook.Enable();
-            Log.Info("[DIAG] hook TargetSystem.SetHardTarget @ 0x" + shtAddr.ToString("X"));
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "SetHardTarget hook unavailable; manual samurai selection stays vanilla.");
         }
 
         // --- v1.0.9 optional tuning hooks: independently guarded, never break existing protection ---
@@ -477,30 +463,6 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (removed) ClearStuckConditions(via);
         return removed;
-    }
-
-    private unsafe bool SetHardTargetDetour(nint self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5)
-    {
-        try
-        {
-            if (hardTargetObject != null && Configuration.BlockTargetDitian && Configuration.AntiSamurai &&
-                hardTargetObject->ObjectKind == ObjectKind.Pc)
-            {
-                var ch = (Character*)hardTargetObject;
-                var smgr = ch->GetStatusManager();
-                if (smgr != null)
-                    for (var k = 0; k < 60; k++)
-                        if (smgr->Status[k].StatusId == 1240)
-                        {
-                            diagHardTargetBlocked++;
-                            if (Configuration.DiagnosticLog && diagHardTargetBlocked % 20 == 1)
-                                Log.Info("[DIAG] HARD-TARGET-BLOCK chiten eid=0x" + hardTargetObject->EntityId.ToString("X") + " total=" + diagHardTargetBlocked);
-                            return false; // selection never happens
-                        }
-            }
-        }
-        catch (Exception ex) { Log.Debug(ex, "SetHardTarget detour check skipped."); }
-        return setHardTargetHook!.Original(self, hardTargetObject, ignoreTargetModes, a4, a5);
     }
 
     private nint LimitBreakLockDetour(nint input)
@@ -1356,7 +1318,6 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
-                 " hardBlock=" + diagHardTargetBlocked +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
@@ -1392,7 +1353,6 @@ public sealed class Plugin : IDalamudPlugin
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
         limitBreakLockHook?.Dispose();
-        setHardTargetHook?.Dispose();
         cameraZoom?.Dispose();
         nativeMapOverlay?.Dispose();
         WindowSystem.RemoveAllWindows();

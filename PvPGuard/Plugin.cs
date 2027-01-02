@@ -296,7 +296,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         try
         {
-            var execAddr = (nint)FFXIVClientStructs.Interop.Generated.Addresses.ExecuteCommand;
+            var execAddr = (nint)GameMain.Addresses.ExecuteCommand;
             executeCommandHook = Interop.HookFromAddress<ExecuteCommandDelegate>(execAddr, ExecuteCommandDetour);
             executeCommandHook.Enable();
             Log.Info("[DIAG] hook ExecuteCommand @ 0x" + execAddr.ToString("X"));

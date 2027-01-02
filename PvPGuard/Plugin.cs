@@ -160,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.50.0";
+    private const string PluginVersion = "1.1.51.0";
 
     private sealed class DiagStatusInfo
     {
@@ -489,11 +489,14 @@ public sealed class Plugin : IDalamudPlugin
     {
         try
         {
-            if (command == ExecuteCommandFlagTarget && param1 != InvalidTargetSentinel &&
+            var localJobNow = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+            var jobWhitelisted = localJobNow is 24 or 28 or 40; // v1.1.51: WHM/SCH/SGE skip ditian block
+            if (!jobWhitelisted && command == ExecuteCommandFlagTarget && param1 != InvalidTargetSentinel &&
                 Configuration.BlockTargetDitian && Configuration.AntiSamurai &&
-                rejectedAutoTargetIds.Contains(param1))
+                ditianBlockIds.Contains(param1))
             {
-                // Managed-only guard: pure id lookup against the per-frame reject list, no native dereference.
+                // Managed-only guard: pure id lookup against the DITIAN-ONLY set, no native dereference.
+                // (v1.1.51: only true ditian samurai are blocked here; guarding/invuln targets stay selectable.)
                 diagExecCmdBlocked++;
                 if (Configuration.DiagnosticLog && diagExecCmdBlocked % 20 == 1)
                     Log.Info("[DIAG] EXEC-CMD-BLOCK target eid=0x" + param1.ToString("X") + " total=" + diagExecCmdBlocked);
@@ -647,6 +650,26 @@ public sealed class Plugin : IDalamudPlugin
             Log.Info("[DIAG] ACTIONEFFECT hits=" + receiveActionEffectHits + " src=0x" + sourceID.ToString("X") + " isLocal=" + isLocal +
                      " override=" + overrideOn + " actionId=" + actionId + " flags=0x" + origFlags.ToString("X2") +
                      " hdrLock=" + hdrLock.ToString("F2") + " header=" + (header != null));
+        // v1.1.51: Zantetsuken (29537) broadcast - WHM tries Miracle of Nature before the effect is applied.
+        if (actionId == 29537u && !isLocal && Configuration.AntiSamurai && Configuration.AutoMiracleSamurai)
+        {
+            try
+            {
+                var lp = ObjectTable.LocalPlayer;
+                if (lp != null && lp.ClassJob.RowId == 24)
+                {
+                    var src = ObjectTable.SearchByEntityId(sourceID);
+                    if (src is IBattleChara sbc && sbc.EntityId != lp.EntityId && sbc.CurrentHp > 0 &&
+                        sbc.ClassJob.RowId == 34u && // SAM
+                        Vector3.Distance(lp.Position, sbc.Position) <= 10.5f)
+                    {
+                        var n2 = Environment.TickCount64;
+                        if (n2 - lastMiracleMs >= 400) { lastMiracleMs = n2; TryMiracleSamurai(sbc); }
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Debug(ex, "Miracle counter skipped."); }
+        }
         receiveActionEffectHook!.Original(sourceID, casterPtr, targetPos, header, a5, a6);
         if (!overrideOn || header == null || !isLocal) return;
         try
@@ -678,6 +701,9 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly HashSet<uint> RangedJobIds = new() { 23, 31, 38, 25, 27, 35, 42 }; // BRD MCH DNC BLM SMN RDM PCT
     private static readonly HashSet<uint> DraganDancer = new() { 22, 38 };
     private readonly HashSet<uint> rejectedAutoTargetIds = new();  // ever seen 防御/地天/被保护 -> never auto-targeted
+    // v1.1.51: the ExecuteCommand(Target) block is now DITIAN-ONLY (v1.1.48 blocked every reject-listed
+    // target, so clicking anyone who had ever guarded failed to select -> melee "can't use skills" in crowds).
+    private readonly HashSet<uint> ditianBlockIds = new();
     private long lastAutoTargetSwitchMs;
 
     // v1.1.49: manual selection outranks EVERY automatic targeting action.
@@ -715,10 +741,10 @@ public sealed class Plugin : IDalamudPlugin
             var localCh = (Character*)local.Address;
             var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
             var localJob = local.ClassJob.RowId;
-            var isDotJob = localJob is 28 or 40;
+            // v1.1.51: ditian whitelist - WHM(24) joins SCH(28)/SGE(40): they may play with ditian samurai.
+            var ditianWhitelist = localJob is 24 or 28 or 40;
             var range = Configuration.AutoSelectRange;
             var wantMarkers = Configuration.NativeMapOverlayEnabled && ClientState.IsPvP;
-            var blockDitian = Configuration.AntiSamurai && Configuration.BlockTargetDitian && !isDotJob;
 
             // v1.1.40: if the CURRENT target has become marked (guard / chiten / protected),
             // permanently reject it and let the layered pick switch to the next candidate.
@@ -729,7 +755,16 @@ public sealed class Plugin : IDalamudPlugin
                     foreach (var st in cur.StatusList)
                     {
                         if (st == null) continue;
-                        if (st.StatusId is 1240u or 1301u or 3054u or 394u or 895u or 3039u or 3051u)
+                        if (st.StatusId == 1240u)
+                        {
+                            if (!ditianWhitelist)
+                            {
+                                rejectedAutoTargetIds.Add(cur.EntityId);
+                                ditianBlockIds.Add(cur.EntityId);
+                            }
+                            break;
+                        }
+                        if (st.StatusId is 1301u or 3054u or 394u or 895u or 3039u or 3051u)
                         { rejectedAutoTargetIds.Add(cur.EntityId); break; }
                     }
             }
@@ -764,11 +799,19 @@ public sealed class Plugin : IDalamudPlugin
                 var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
                 if (!enemy) continue;
 
-                // Any candidate currently carrying a mark is permanently rejected.
+                // Any candidate currently carrying a mark is permanently rejected for auto-targeting.
                 // v1.1.43-45: true invuln/immortal (394/895/3039) + Nebula reflect (3051) rejected.
-                if (hasDitian || isProtected || hasInvuln || hasNebula) rejectedAutoTargetIds.Add(bc.EntityId);
-
-                if (hasDitian && Configuration.MarkDitian) ditianCache.Add(bc.Position);
+                // v1.1.51: ditian only rejects non-whitelist jobs; whitelist keeps it targetable + marked.
+                if (hasDitian)
+                {
+                    if (!ditianWhitelist)
+                    {
+                        ditianBlockIds.Add(bc.EntityId);
+                        rejectedAutoTargetIds.Add(bc.EntityId);
+                    }
+                    if (Configuration.MarkDitian) ditianCache.Add(bc.Position);
+                }
+                if (isProtected || hasInvuln || hasNebula) rejectedAutoTargetIds.Add(bc.EntityId);
                 if (wantMarkers && job is 22u or 38u)
                     markerEnemies.Add(new ScanEnemy(bc.Position, job, bc.EntityId, (float)bc.CurrentHp / bc.MaxHp));
 
@@ -833,7 +876,7 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
-        if (ClientState.IsPvP && !lastInPvp) rejectedAutoTargetIds.Clear();
+        if (ClientState.IsPvP && !lastInPvp) { rejectedAutoTargetIds.Clear(); ditianBlockIds.Clear(); }
         SharedScanPvP();
         ApplyZoomHotkey();
         if (Configuration.CameraZoomEnabled && cameraZoom != null)
@@ -845,6 +888,7 @@ public sealed class Plugin : IDalamudPlugin
             RunAutoHeal();
             RunAntiSamurai();
             RunMachinistGuard();
+            RunMiracleCounter(Environment.TickCount64);
         }
         if (ClientState.IsPvP && Configuration.AntiStatus) SafetyNetClearConditions();
         DiagTrackConditions();
@@ -919,14 +963,19 @@ public sealed class Plugin : IDalamudPlugin
                 if (am != null && am->CastTimeTotal > 0f && am->CastTimeElapsed < am->CastTimeTotal &&
                     am->CastActionType != ActionType.Mount && am->CastActionType != ActionType.EventItem)
                 {
+                    // v1.1.51: cancel ONLY when the cast target is a battle char that actually died.
+                    // Untargeted / self / ground casts (CastTargetId not an enemy) are never cancelled -
+                    // v1.1.50 and earlier cancelled them whenever the id was unresolvable, eating skills.
                     var tid = am->CastTargetId.Id;
-                    bool deadOrGone = tid is not (0 or 0xE0000000);
-                    if (deadOrGone)
+                    var deadTarget = false;
+                    if (tid is not (0 or 0xE0000000) && tid <= uint.MaxValue)
                     {
-                        var target = tid <= uint.MaxValue ? ObjectTable.SearchByEntityId((uint)tid) : null;
-                        deadOrGone = target is not IBattleChara bc || bc.CurrentHp <= 0;
+                        var target = ObjectTable.SearchByEntityId((uint)tid);
+                        if (target is IBattleChara tbc && tbc.CurrentHp <= 0 &&
+                            tbc.EntityId != (ObjectTable.LocalPlayer?.EntityId ?? 0))
+                            deadTarget = true;
                     }
-                    if (deadOrGone)
+                    if (deadTarget)
                     {
                         if (am->ActionQueued) am->ActionQueued = false;
                         var ui = UIState.Instance();
@@ -1171,8 +1220,8 @@ public sealed class Plugin : IDalamudPlugin
         // SCH (28) / SGE (40) rely on DoT damage; keep Chiten samurai targetable for them.
         var local = ObjectTable.LocalPlayer;
         if (local == null) return;
-        var isDotJob = local.ClassJob.RowId is 28 or 40;
-        if (!isDotJob && Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
+        var ditianWhitelist = local.ClassJob.RowId is 24 or 28 or 40; // v1.1.51: WHM joins SCH/SGE
+        if (!ditianWhitelist && Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
         {
             if ((cur.StatusList?.Any(st => st != null && st.StatusId == 1240) ?? false)
                 && cur.EntityId != manualTargetEntityId) // v1.1.49: never auto-clear a hand-picked target
@@ -1193,6 +1242,42 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (!uint.TryParse(part.Trim(), out var id) || id == 0) continue;
             if (TryUsePvpAction(id)) { lastShieldMs = now; kuzushiPendingUntil = 0; return; }
+        }
+    }
+
+    // v1.1.51: WHM-only counterplay - when an enemy SAM starts Zantetsuken (PvP LB, 29537), transfigure
+    // him with Miracle of Nature (29228) so the LB is lost. WHM (24) is in the ditian whitelist and can
+    // play with samurai; SCH/SGE share the whitelist. Original implementation, IDs verified via xivapi.
+    private long lastMiracleMs;
+    private long diagMiracleHits;
+
+    private unsafe bool TryMiracleSamurai(IBattleChara sam)
+    {
+        var am = ActionManager.Instance();
+        if (am == null) return false;
+        if (am->GetActionStatus(ActionType.Action, 29228) != 0) return false;
+        am->UseAction(ActionType.Action, 29228, sam.EntityId);
+        diagMiracleHits++;
+        if (Configuration.DiagnosticLog)
+            Log.Info("[DIAG] MIRACLE>samurai eid=0x" + sam.EntityId.ToString("X") + " total=" + diagMiracleHits);
+        return true;
+    }
+
+    private void RunMiracleCounter(long now)
+    {
+        if (!Configuration.AntiSamurai || !Configuration.AutoMiracleSamurai) return;
+        var local = ObjectTable.LocalPlayer;
+        if (local == null || local.ClassJob.RowId != 24) return; // WHM only
+        if (now - lastMiracleMs < 400) return;
+        foreach (var obj in ObjectTable)
+        {
+            if (obj is not IBattleChara bc || bc.EntityId == local.EntityId) continue;
+            if ((int)obj.ObjectKind != 1 || bc.CurrentHp <= 0) continue;
+            if (!bc.IsCasting || bc.CastActionId != 29537u) continue; // Zantetsuken (PvP)
+            if (Vector3.Distance(local.Position, bc.Position) > 10.5f) continue;
+            lastMiracleMs = now;
+            TryMiracleSamurai(bc);
+            return;
         }
     }
 
@@ -1429,7 +1514,7 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
-                 " execBlock=" + diagExecCmdBlocked +
+                 " execBlock=" + diagExecCmdBlocked + " miracle=" + diagMiracleHits +
                  " manualHold=" + diagManualHold + " manualPick=" + diagManualTargets + " autoSkip=" + diagAutoSkip +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +

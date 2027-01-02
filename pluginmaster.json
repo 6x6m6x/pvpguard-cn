@@ -3,12 +3,12 @@
     "Author": "懒羊羊",
     "Name": "懒羊羊插件",
     "InternalName": "PvPGuard",
-    "AssemblyVersion": "1.1.41.0",
+    "AssemblyVersion": "1.1.44.0",
     "Description": "",
     "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
-    "Changelog": "1.1.41 自动索敌拒绝名单新增：开了无敌的骑士(394)与黑骑至黑之夜(1308)永不被自动选中，当前目标进入无敌也自动切换下一位",
+    "Changelog": "1.1.44 拒绝名单终版：真无敌/免死 = 骑士LB神圣领域(394, 10s完全免伤)、出生点无敌(895)、黑骑LB不死救赎(3039, 10秒免死+吸收战技回血，避免浪费火力)；至黑之夜(1308)为吸收护盾已移除；死亡祭品(3204)确认不屏蔽",
     "DalamudApiLevel": 15,
     "LoadPriority": 0,
     "LoadRequiredState": 0,
@@ -16,9 +16,9 @@
     "CanUnloadAsync": false,
     "IsHide": "False",
     "IsTestingExclusive": "False",
-    "LastUpdate": "1798856095",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip"
+    "LastUpdate": "1798856978",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11144.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11144.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11144.zip"
   }
 ]

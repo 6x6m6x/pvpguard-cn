@@ -63,6 +63,8 @@ public class Configuration : IPluginConfiguration
     public float AutoHealThreshold { get; set; } = 50f;
     public string HealActionIds { get; set; } = "";
     public bool AntiSamurai { get; set; } = false;
+    /// <summary>v1.1.51: WHM-only - cast Miracle of Nature (29228) on a SAM starting Zantetsuken (29537).</summary>
+    public bool AutoMiracleSamurai { get; set; } = true;
     public bool MarkDitian { get; set; } = true;
     public bool AutoGuardSamurai { get; set; } = false;
     public bool NativeMapOverlayEnabled { get; set; } = false;

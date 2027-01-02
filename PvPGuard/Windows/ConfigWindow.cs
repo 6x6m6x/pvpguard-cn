@@ -151,7 +151,7 @@ public sealed class ConfigWindow : Window
             cfg.Save();
         }
         Toggle2("地天武士不可选中", cfg.BlockTargetDitian, v => cfg.BlockTargetDitian = v,
-            "每帧取消对带地天(1240)武士的选中并跳过自动选敌；学者/贤者自动排除（DoT 为主要输出）。");
+            "手动点击/Tab 也无法选中带地天(1240)的武士（底层拦截选目标）；每帧取消残留选中并跳过自动选敌；学者/贤者自动排除。");
         Toggle2("魔弹射手防护", cfg.AutoGuardMachinist, v => cfg.AutoGuardMachinist = v,
             "敌方机工读条魔弹射手(29415)且目标是你时，自动进入防御(29054)硬吃 LB。");
         DrawJobSelector(cfg);

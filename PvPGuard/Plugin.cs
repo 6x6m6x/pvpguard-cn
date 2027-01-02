@@ -78,9 +78,16 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<SetStatusDelegate>? setStatusHook;
     private const string SetStatusCallSignature = "E8 ?? ?? ?? ?? 40 0A F0 48 8D 5B";
 
-    // v1.1.47: SetHardTarget hook REMOVED - its signature matched a wrong address on the CN client and the
-    // detour crashed the game (AccessViolationException) on first call when entering the world. Anti-samurai
-    // protection reverts to the safe per-frame auto-target rejection (no native hook).
+    // v1.1.48: DR-parity manual-selection guard. Hooks the game's ExecuteCommand via the official
+    // FFXIVClientStructs MemberFunctionPointers (no hand-written sig - the v1.1.46 hand-written sig matched
+    // a wrong address and crashed). When the game tries to target a guarded entity (reject list: ditian/
+    // protected/invuln/nebula), param1 is rewritten to the 0xE0000000 sentinel so the selection silently fails.
+    [return: MarshalAs(UnmanagedType.U1)]
+    private delegate bool ExecuteCommandDelegate(uint command, uint param1, uint param2, uint param3, uint param4);
+    private Hook<ExecuteCommandDelegate>? executeCommandHook;
+    private const uint ExecuteCommandFlagTarget = 3; // ExecuteCommandFlag.Target (DR-parity value)
+    private const uint InvalidTargetSentinel = 0xE0000000u; // 3758096384, DR AutoBlockTargetInPVP parity
+    private long diagExecCmdBlocked;
 
     // v1.1.29: DR Runtime "Removed Limit Break position lock" parity.
     // The hooked function applies the LB position lock as a side effect (tail call); replacing it with a
@@ -153,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.47.0";
+    private const string PluginVersion = "1.1.48.0";
 
     private sealed class DiagStatusInfo
     {
@@ -287,6 +294,17 @@ public sealed class Plugin : IDalamudPlugin
         {
             Log.Error(ex, "Forced-action hook unavailable.");
         }
+        try
+        {
+            var execAddr = (nint)MemberFunctionPointers.ExecuteCommand;
+            executeCommandHook = Interop.HookFromAddress<ExecuteCommandDelegate>(execAddr, ExecuteCommandDetour);
+            executeCommandHook.Enable();
+            Log.Info("[DIAG] hook ExecuteCommand @ 0x" + execAddr.ToString("X"));
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "ExecuteCommand hook unavailable; manual selection guard stays off.");
+        }
 
         // --- v1.0.9 optional tuning hooks: independently guarded, never break existing protection ---
         try
@@ -346,6 +364,7 @@ public sealed class Plugin : IDalamudPlugin
                  " diag=" + Configuration.DiagnosticLog +
                  " blocked=" + Configuration.BlockedStatusIds.Count);
         Log.Info("[DIAG] hooks statusMgr=" + (statusManagerHook != null) +
+                 " execCmd=" + (executeCommandHook != null) +
                  " setStatus=" + (setStatusHook != null) +
                  " onLose=" + (onLoseStatus != null) +
                  " forced=" + (forcedActionHook != null) +
@@ -463,6 +482,25 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (removed) ClearStuckConditions(via);
         return removed;
+    }
+
+    private bool ExecuteCommandDetour(uint command, uint param1, uint param2, uint param3, uint param4)
+    {
+        try
+        {
+            // Managed-only guard: pure id lookup against the per-frame reject list, no native dereference.
+            if (command == ExecuteCommandFlagTarget && param1 != InvalidTargetSentinel &&
+                Configuration.BlockTargetDitian && Configuration.AntiSamurai &&
+                rejectedAutoTargetIds.Contains(param1))
+            {
+                diagExecCmdBlocked++;
+                if (Configuration.DiagnosticLog && diagExecCmdBlocked % 20 == 1)
+                    Log.Info("[DIAG] EXEC-CMD-BLOCK target eid=0x" + param1.ToString("X") + " total=" + diagExecCmdBlocked);
+                param1 = InvalidTargetSentinel; // selection silently fails (DR parity)
+            }
+        }
+        catch (Exception ex) { Log.Debug(ex, "ExecuteCommand detour check skipped."); }
+        return executeCommandHook!.Original(command, param1, param2, param3, param4);
     }
 
     private nint LimitBreakLockDetour(nint input)
@@ -1318,6 +1356,7 @@ public sealed class Plugin : IDalamudPlugin
                  " forced[local=" + diagForcedHits + ",swallow=" + diagForcedSwallowed + ",other=" + diagForcedOther + "]" +
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
+                 " execBlock=" + diagExecCmdBlocked +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");
@@ -1353,6 +1392,7 @@ public sealed class Plugin : IDalamudPlugin
         actorRadiusHook?.Dispose();
         receiveActionEffectHook?.Dispose();
         limitBreakLockHook?.Dispose();
+        executeCommandHook?.Dispose();
         cameraZoom?.Dispose();
         nativeMapOverlay?.Dispose();
         WindowSystem.RemoveAllWindows();

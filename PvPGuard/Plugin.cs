@@ -78,6 +78,13 @@ public sealed class Plugin : IDalamudPlugin
     private Hook<SetStatusDelegate>? setStatusHook;
     private const string SetStatusCallSignature = "E8 ?? ?? ?? ?? 40 0A F0 48 8D 5B";
 
+    // v1.1.46: real "cannot be selected" for Chiten samurai - hook TargetSystem.SetHardTarget so
+    // manual clicks / tab-targeting on a guarded samurai simply fail (DR AutoBlockTargetInPVP parity).
+    private unsafe delegate bool SetHardTargetDelegate(nint self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5);
+    private Hook<SetHardTargetDelegate>? setHardTargetHook;
+    private const string SetHardTargetSignature = "E8 ?? ?? ?? ?? 48 3B C7 75 ?? 32 C0";
+    private long diagHardTargetBlocked;
+
     // v1.1.29: DR Runtime "Removed Limit Break position lock" parity.
     // The hooked function applies the LB position lock as a side effect (tail call); replacing it with a
     // plain return keeps you free to move while casting LB. (CN 7.59: two matches, ScanText uses the first.)

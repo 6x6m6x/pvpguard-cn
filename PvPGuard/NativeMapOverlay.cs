@@ -43,32 +43,9 @@ public sealed unsafe class EnemyMarkerOverlay : IDisposable
         var logNow = cfg.DiagnosticLog && now - lastDiagMs >= 2000;
         if (logNow) lastDiagMs = now;
 
-        var localCh = (Character*)local.Address;
-        var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
-
-        // v1.1.35: scan the object table at 100ms; draw from cache every frame (mass PvP perf).
-        var nowTick = Environment.TickCount64;
-        if (nowTick - lastScanMs >= 100)
-        {
-            lastScanMs = nowTick;
-            targetCache.Clear();
-            foreach (var obj in Plugin.ObjectTable)
-            {
-                if (obj is not IBattleChara bc) continue;
-                if (bc.EntityId == local.EntityId) continue;
-                if ((int)obj.ObjectKind != 1) continue; // Pc only
-                var job = bc.ClassJob.RowId;
-                if (job is not (22u or 38u)) continue;  // DRG / DNC only
-                var ch = (Character*)bc.Address;
-                if (ch == null) continue;
-                if (ch->IsPartyMember || ch->IsAllianceMember) continue;
-                if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
-                var enemy = ch->IsHostile && !ch->IsFriend
-                            || ch->CharacterData.Battalion != localBat;
-                if (!enemy) continue;
-                targetCache.Add((bc.Position, job));
-            }
-        }
+        // v1.1.39: draw from the plugin's shared 100ms pointer scan (no per-frame/per-100ms walks here).
+        targetCache.Clear();
+        foreach (var e in plugin.markerEnemies) targetCache.Add((e.Pos, e.Job));
 
         var dl = ImGui.GetForegroundDrawList();
         int drawn = 0, offscreen = 0;

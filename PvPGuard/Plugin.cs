@@ -628,9 +628,10 @@ public sealed class Plugin : IDalamudPlugin
     internal readonly List<Vector3> ditianCache = new();       // enemy samurai with 地天 1240
     internal uint scanBestEnemyId;                             // lowest-HP valid auto-target
     internal float scanBestEnemyPct = 1f;
+    private IBattleChara? cachedBest;
     private long lastSharedScanMs;
 
-    private unsafe void SharedScanPvP()
+    private void SharedScanPvP()
     {
         var now = Environment.TickCount64;
         if (now - lastSharedScanMs < 100) return;
@@ -641,68 +642,55 @@ public sealed class Plugin : IDalamudPlugin
             ditianCache.Clear();
             scanBestEnemyId = 0;
             scanBestEnemyPct = Configuration.AutoSelectHpThreshold;
+            cachedBest = null;
 
             var local = ObjectTable.LocalPlayer;
             if (local == null) return;
             var localId = local.EntityId;
-            float bestPct = 1f;
-            uint bestId = 0;
             var localCh = (Character*)local.Address;
             var localBat = localCh != null ? localCh->CharacterData.Battalion : (byte)0;
             var localJob = local.ClassJob.RowId;
             var isDotJob = localJob is 28 or 40;
-            var rangeSq = Configuration.AutoSelectRange * Configuration.AutoSelectRange;
+            var range = Configuration.AutoSelectRange;
             var wantMarkers = Configuration.NativeMapOverlayEnabled && ClientState.IsPvP;
             var wantAuto = Configuration.AutoSelectLowHp;
-
-            var gom = GameObjectManager.Instance();
-            if (gom == null) return;
-            var arr = gom->Objects._indexSorted;
-            for (var i = 0; i < 200; i++)   // slots 0-199 = networked BattleCharas
+            var blockDitian = Configuration.AntiSamurai && Configuration.BlockTargetDitian && !isDotJob;
+            IBattleChara? best = null;
+            var bestPct = 1f;
+            foreach (var obj in ObjectTable)
             {
-                var go = arr[i].Value;
-                if (go == null || go->EntityId == localId) continue;
-                if (go->ObjectKind != ObjectKind.Pc) continue;
-                var bc = (BattleChara*)go;
-                if (bc->CurrentHp <= 0 || bc->MaxHp <= 0) continue;
-                var ch = (Character*)bc;
+                if (obj is not IBattleChara bc || bc.EntityId == localId) continue;
+                if ((int)obj.ObjectKind != 1) continue;                    // players only (v1.1.33)
+                if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
+                var ch = (Character*)bc.Address;
+                if (ch == null) continue;
                 if (ch->IsPartyMember || ch->IsAllianceMember || ch->IsFriend) continue;
-                var job = bc->ClassJob.RowId;
-                var smgr = ch->GetStatusManager();
+                var job = bc.ClassJob.RowId;
                 bool hasDitian = false, isProtected = false;
-                if (smgr != null)
-                {
-                    for (var k = 0; k < 60; k++)
+                if (bc.StatusList != null)
+                    foreach (var st in bc.StatusList)
                     {
-                        var sid = smgr->Status[k].StatusId;
-                        if (sid == 0) continue;
+                        if (st == null) continue;
+                        var sid = st.StatusId;
                         if (sid == 1240) hasDitian = true;
                         else if (sid is 1301u or 3054u) isProtected = true;
                         if (hasDitian && isProtected) break;
                     }
-                }
                 var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
-
-                if (hasDitian && enemy && Configuration.MarkDitian)
-                    ditianCache.Add(bc->Position);
-                if (enemy && wantMarkers && job is 22u or 38u)
-                    markerEnemies.Add(new ScanEnemy(bc->Position, job, go->EntityId,
-                        (float)bc->CurrentHp / bc->MaxHp));
-                if (enemy && wantAuto && !isProtected &&
-                    !(Configuration.AntiSamurai && Configuration.BlockTargetDitian && !isDotJob && hasDitian))
+                if (!enemy) continue;
+                if (hasDitian && Configuration.MarkDitian) ditianCache.Add(bc.Position);
+                if (wantMarkers && job is 22u or 38u)
+                    markerEnemies.Add(new ScanEnemy(bc.Position, job, bc.EntityId, (float)bc.CurrentHp / bc.MaxHp));
+                if (wantAuto && !isProtected && !(blockDitian && hasDitian) &&
+                    Vector3.Distance(local.Position, bc.Position) <= range)
                 {
-                    var dx = bc->Position.X - local.Position.X;
-                    var dy = bc->Position.Y - local.Position.Y;
-                    var dz = bc->Position.Z - local.Position.Z;
-                    if (dx*dx + dy*dy + dz*dz <= rangeSq)
-                    {
-                        var pct = (float)bc->CurrentHp / bc->MaxHp;
-                        if (pct < bestPct) { bestPct = pct; bestId = go->EntityId; }
-                    }
+                    var pct = (float)bc.CurrentHp / bc.MaxHp;
+                    if (pct < bestPct) { bestPct = pct; best = bc; }
                 }
             }
-            scanBestEnemyId = bestId;
+            scanBestEnemyId = best?.EntityId ?? 0;
             scanBestEnemyPct = bestPct;
+            cachedBest = best;
         }
         catch (Exception ex) { Log.Debug(ex, "Shared scan skipped."); }
     }
@@ -868,14 +856,9 @@ public sealed class Plugin : IDalamudPlugin
         if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100)
         {
             lastSelectCheckMs = now;
-            if (scanBestEnemyId != 0 && scanBestEnemyPct <= Configuration.AutoSelectHpThreshold)
+            if (cachedBest != null && TargetManager.Target?.EntityId != cachedBest.EntityId)
             {
-                try
-                {
-                    if (TargetManager.Target?.EntityId != scanBestEnemyId &&
-                        ObjectTable.SearchById(scanBestEnemyId) is IBattleChara best)
-                        TargetManager.Target = best;
-                }
+                try { TargetManager.Target = cachedBest; }
                 catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
             }
         }

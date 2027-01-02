@@ -1,0 +1,24 @@
+[
+  {
+    "Author": "懒羊羊",
+    "Name": "懒羊羊插件",
+    "InternalName": "PvPGuard",
+    "AssemblyVersion": "1.1.41.0",
+    "Description": "",
+    "Punchline": "懒羊羊自用，使用AI创作的小插件，包含多项底裤功能（大部分为PVP功能）",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/6x6m6x/pvpguard-cn",
+    "Changelog": "1.1.41 自动索敌拒绝名单新增：开了无敌的骑士(394)与黑骑至黑之夜(1308)永不被自动选中，当前目标进入无敌也自动切换下一位",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "IsHide": "False",
+    "IsTestingExclusive": "False",
+    "LastUpdate": "1798856095",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/6x6m6x/pvpguard-cn/main/PvPGuard_v11141.zip"
+  }
+]

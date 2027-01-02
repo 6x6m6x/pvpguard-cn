@@ -80,6 +80,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>v1.1.32: auto Guard when enemy Machinist casts Marksman's Spite (29415) on us.</summary>
     public bool AutoGuardMachinist { get; set; } = true;
 
+    /// <summary>v1.1.40: job ids eligible for auto-targeting layer L1 (user multi-select).</summary>
+    public List<uint> AutoTargetJobIds { get; set; } = new();
+
     public bool CameraZoomEnabled { get; set; } = false;
     public float CameraZoomValue { get; set; } = 20f;
     public float CameraFovValue { get; set; } = 0.78f;

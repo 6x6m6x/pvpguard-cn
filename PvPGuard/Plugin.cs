@@ -472,7 +472,7 @@ public sealed class Plugin : IDalamudPlugin
         return removed;
     }
 
-    private unsafe bool SetHardTargetDetour(TargetSystem* self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5)
+    private unsafe bool SetHardTargetDetour(nint self, GameObject* hardTargetObject, bool ignoreTargetModes, bool a4, int a5)
     {
         try
         {

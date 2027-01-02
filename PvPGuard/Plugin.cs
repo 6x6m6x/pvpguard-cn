@@ -160,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.48.0";
+    private const string PluginVersion = "1.1.49.0";
 
     private sealed class DiagStatusInfo
     {
@@ -489,15 +489,22 @@ public sealed class Plugin : IDalamudPlugin
     {
         try
         {
-            // Managed-only guard: pure id lookup against the per-frame reject list, no native dereference.
             if (command == ExecuteCommandFlagTarget && param1 != InvalidTargetSentinel &&
                 Configuration.BlockTargetDitian && Configuration.AntiSamurai &&
                 rejectedAutoTargetIds.Contains(param1))
             {
+                // Managed-only guard: pure id lookup against the per-frame reject list, no native dereference.
                 diagExecCmdBlocked++;
                 if (Configuration.DiagnosticLog && diagExecCmdBlocked % 20 == 1)
                     Log.Info("[DIAG] EXEC-CMD-BLOCK target eid=0x" + param1.ToString("X") + " total=" + diagExecCmdBlocked);
                 param1 = InvalidTargetSentinel; // selection silently fails (DR parity)
+            }
+            else if (command == ExecuteCommandFlagTarget && param1 != 0 && param1 != InvalidTargetSentinel &&
+                     !suppressManualCapture)
+            {
+                // v1.1.49: player hand-picked this target (click/Tab). Hand selection beats all auto logic.
+                manualTargetEntityId = param1;
+                if (Configuration.DiagnosticLog) diagManualTargets++;
             }
         }
         catch (Exception ex) { Log.Debug(ex, "ExecuteCommand detour check skipped."); }
@@ -672,6 +679,14 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly HashSet<uint> DraganDancer = new() { 22, 38 };
     private readonly HashSet<uint> rejectedAutoTargetIds = new();  // ever seen 防御/地天/被保护 -> never auto-targeted
     private long lastAutoTargetSwitchMs;
+
+    // v1.1.49: manual selection outranks EVERY automatic targeting action.
+    // A hand-picked target (click/Tab -> ExecuteCommand(Target, eid)) locks auto-select and auto-clear
+    // until that target is no longer the current target (dead / cleared / switched by hand again).
+    private uint manualTargetEntityId;
+    private bool suppressManualCapture; // true only while our own auto-select writes TargetManager.Target
+    private long diagManualHold;
+    private long diagManualTargets;
 
     internal readonly List<ScanEnemy> markerEnemies = new();   // enemy DRG/DNC for screen markers
     internal readonly List<Vector3> ditianCache = new();       // enemy samurai with 地天 1240
@@ -937,13 +952,27 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         // 4. Auto-select lowest-HP% hostile player from the shared 100ms pointer scan (v1.1.39).
+        // v1.1.49: hand-picked target is king - while the player's manual target is still the current
+        // target, auto-select yields completely (no override, no re-switch).
         if (Configuration.AutoSelectLowHp && now - lastSelectCheckMs >= 100)
         {
             lastSelectCheckMs = now;
-            if (cachedBest != null && TargetManager.Target?.EntityId != cachedBest.EntityId)
+            var wantsSwitch = cachedBest != null && TargetManager.Target?.EntityId != cachedBest.EntityId;
+            var holdingManual = manualTargetEntityId != 0 &&
+                                TargetManager.Target?.EntityId == manualTargetEntityId;
+            if (holdingManual)
             {
-                try { TargetManager.Target = cachedBest; }
+                if (wantsSwitch) diagManualHold++;
+            }
+            else if (wantsSwitch)
+            {
+                try
+                {
+                    suppressManualCapture = true;
+                    TargetManager.Target = cachedBest;
+                }
                 catch (Exception ex) { Log.Debug(ex, "Auto-select low HP skipped."); }
+                finally { suppressManualCapture = false; }
             }
         }
     }
@@ -1103,7 +1132,8 @@ public sealed class Plugin : IDalamudPlugin
         var isDotJob = local.ClassJob.RowId is 28 or 40;
         if (!isDotJob && Configuration.BlockTargetDitian && TargetManager.Target is IBattleChara cur)
         {
-            if (cur.StatusList?.Any(st => st != null && st.StatusId == 1240) ?? false)
+            if ((cur.StatusList?.Any(st => st != null && st.StatusId == 1240) ?? false)
+                && cur.EntityId != manualTargetEntityId) // v1.1.49: never auto-clear a hand-picked target
                 TargetManager.Target = null;
         }
         if (now - lastShieldMs < 120) return;
@@ -1358,6 +1388,7 @@ public sealed class Plugin : IDalamudPlugin
                  " knock[hits=" + diagKnockHits + ",blocked=" + diagKnockBlocked + "]" +
                  " mchGuard=" + diagMchGuard + " safetyNet=" + diagSafetyClears +
                  " execBlock=" + diagExecCmdBlocked +
+                 " manualHold=" + diagManualHold + " manualPick=" + diagManualTargets +
                  " lock[clamp=" + diagLockClamps + ",frameZero=" + diagFrameLockZeroed + "]" +
                  " lbLock=" + diagLbLockBlocked +
                  " seen=" + diagStatuses.Count + " notBlocked=[" + string.Join(",", notBlocked) + "]");

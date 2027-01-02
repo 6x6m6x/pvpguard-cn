@@ -149,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly uint[] PurifiableStatusIds = { 1343, 1344, 1345, 1347, 3219, 3085 };
 
     // ---- v1.1.24 diagnostics (all output prefixed with [DIAG], controlled by Configuration.DiagnosticLog) ----
-    private const string PluginVersion = "1.1.39.0";
+    private const string PluginVersion = "1.1.40.0";
 
     private sealed class DiagStatusInfo
     {
@@ -624,6 +624,12 @@ public sealed class Plugin : IDalamudPlugin
     // v1.1.39: one shared 100ms pointer-scan replaces three separate Dalamud object-table walks.
     internal readonly record struct ScanEnemy(Vector3 Pos, uint Job, uint EntityId, float HpPct);
 
+    // v1.1.40: auto-target priority layers (first non-empty wins) + permanent reject list.
+    private static readonly HashSet<uint> RangedJobIds = new() { 23, 31, 38, 25, 27, 35, 42 }; // BRD MCH DNC BLM SMN RDM PCT
+    private static readonly HashSet<uint> DraganDancer = new() { 22, 38 };
+    private readonly HashSet<uint> rejectedAutoTargetIds = new();  // ever seen 防御/地天/被保护 -> never auto-targeted
+    private long lastAutoTargetSwitchMs;
+
     internal readonly List<ScanEnemy> markerEnemies = new();   // enemy DRG/DNC for screen markers
     internal readonly List<Vector3> ditianCache = new();       // enemy samurai with 地天 1240
     internal uint scanBestEnemyId;                             // lowest-HP valid auto-target
@@ -640,9 +646,6 @@ public sealed class Plugin : IDalamudPlugin
         {
             markerEnemies.Clear();
             ditianCache.Clear();
-            scanBestEnemyId = 0;
-            scanBestEnemyPct = Configuration.AutoSelectHpThreshold;
-            cachedBest = null;
 
             var local = ObjectTable.LocalPlayer;
             if (local == null) return;
@@ -653,15 +656,33 @@ public sealed class Plugin : IDalamudPlugin
             var isDotJob = localJob is 28 or 40;
             var range = Configuration.AutoSelectRange;
             var wantMarkers = Configuration.NativeMapOverlayEnabled && ClientState.IsPvP;
-            var wantAuto = Configuration.AutoSelectLowHp;
             var blockDitian = Configuration.AntiSamurai && Configuration.BlockTargetDitian && !isDotJob;
-            IBattleChara? best = null;
-            var bestPct = 1f;
+
+            // v1.1.40: if the CURRENT target has become marked (guard / chiten / protected),
+            // permanently reject it and let the layered pick switch to the next candidate.
+            if (TargetManager.Target is IBattleChara cur)
+            {
+                var curCh = (Character*)cur.Address;
+                if (curCh != null && cur.StatusList != null)
+                    foreach (var st in cur.StatusList)
+                    {
+                        if (st == null) continue;
+                        if (st.StatusId is 1240u or 1301u or 3054u)
+                        { rejectedAutoTargetIds.Add(cur.EntityId); break; }
+                    }
+            }
+
+            var jobs = Configuration.AutoTargetJobIds;
+            IBattleChara? bestL1 = null; var l1Pct = 1f;    // user-selected jobs, lowest HP%
+            IBattleChara? bestL2 = null; var l2Pct = 1f;    // unprotected DRG/DNC (highest priority enemies)
+            IBattleChara? bestL3 = null; var l3Pct = 1f;    // unprotected ranged jobs
+            IBattleChara? bestL4 = null; var l4Dist = float.MaxValue; // nearest fallback
             foreach (var obj in ObjectTable)
             {
                 if (obj is not IBattleChara bc || bc.EntityId == localId) continue;
-                if ((int)obj.ObjectKind != 1) continue;                    // players only (v1.1.33)
+                if ((int)obj.ObjectKind != 1) continue;                    // players only
                 if (bc.CurrentHp <= 0 || bc.MaxHp <= 0) continue;
+                if (rejectedAutoTargetIds.Contains(bc.EntityId)) continue;
                 var ch = (Character*)bc.Address;
                 if (ch == null) continue;
                 if (ch->IsPartyMember || ch->IsAllianceMember || ch->IsFriend) continue;
@@ -678,19 +699,35 @@ public sealed class Plugin : IDalamudPlugin
                     }
                 var enemy = ch->IsHostile && !ch->IsFriend || ch->CharacterData.Battalion != localBat;
                 if (!enemy) continue;
+
+                // Any candidate currently carrying a mark is permanently rejected.
+                if (hasDitian || isProtected) rejectedAutoTargetIds.Add(bc.EntityId);
+
                 if (hasDitian && Configuration.MarkDitian) ditianCache.Add(bc.Position);
                 if (wantMarkers && job is 22u or 38u)
                     markerEnemies.Add(new ScanEnemy(bc.Position, job, bc.EntityId, (float)bc.CurrentHp / bc.MaxHp));
-                if (wantAuto && !isProtected && !(blockDitian && hasDitian) &&
-                    Vector3.Distance(local.Position, bc.Position) <= range)
+
+                if (Configuration.AutoSelectLowHp)
                 {
+                    var dist = Vector3.Distance(local.Position, bc.Position);
+                    var inRange = dist <= range;
                     var pct = (float)bc.CurrentHp / bc.MaxHp;
-                    if (pct < bestPct) { bestPct = pct; best = bc; }
+                    var hpOk = pct <= Configuration.AutoSelectHpThreshold;
+                    if (inRange)
+                    {
+                        if (hpOk && jobs.Contains(job) && pct < l1Pct) { l1Pct = pct; bestL1 = bc; }
+                        if (hpOk && !isProtected && DraganDancer.Contains(job) && pct < l2Pct) { l2Pct = pct; bestL2 = bc; }
+                        if (hpOk && !isProtected && RangedJobIds.Contains(job) && pct < l3Pct) { l3Pct = pct; bestL3 = bc; }
+                        if (dist < l4Dist) { l4Dist = dist; bestL4 = bc; }
+                    }
                 }
             }
-            scanBestEnemyId = best?.EntityId ?? 0;
-            scanBestEnemyPct = bestPct;
-            cachedBest = best;
+
+            // Layered pick: L1 selected-jobs > L2 DRG/DNC > L3 ranged > L4 nearest fallback.
+            IBattleChara? picked =
+                bestL1 ?? bestL2 ?? bestL3 ?? bestL4;
+            scanBestEnemyId = picked?.EntityId ?? 0;
+            cachedBest = picked;
         }
         catch (Exception ex) { Log.Debug(ex, "Shared scan skipped."); }
     }
@@ -731,6 +768,7 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         lastInPvp = ClientState.IsPvP;
+        if (ClientState.IsPvP && !lastInPvp) rejectedAutoTargetIds.Clear();
         SharedScanPvP();
         ApplyZoomHotkey();
         if (Configuration.CameraZoomEnabled && cameraZoom != null)
